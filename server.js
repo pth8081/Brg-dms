@@ -9852,6 +9852,34 @@ function requireContractManagerOrAdmin(req, res, next) {
     next();
 }
 
+// Lấy toàn bộ id Bảo lãnh thuộc 1 Hợp đồng — gắn trực tiếp vào Hợp đồng HOẶC
+// vào bất kỳ Phụ lục nào của Hợp đồng đó, CỘNG toàn bộ bảo lãnh con (mọi
+// cấp, đệ quy theo parent_guarantee_id) của các bảo lãnh gốc trên — dùng khi
+// Thanh lý Hợp đồng để cascade "Hết hiệu lực" xuống hết cả cây.
+async function collectContractGuaranteeTreeIds(contractId) {
+    const [addendums] = await pool.query('SELECT id FROM ctr_addendums WHERE contract_id = ?', [contractId]);
+    const addendumIds = addendums.map(a => a.id);
+    const [roots] = addendumIds.length
+        ? await pool.query('SELECT id FROM ctr_guarantees WHERE contract_id = ? OR addendum_id IN (?)', [contractId, addendumIds])
+        : await pool.query('SELECT id FROM ctr_guarantees WHERE contract_id = ?', [contractId]);
+    return collectGuaranteeDescendantIds(roots.map(r => r.id), true);
+}
+// Lấy toàn bộ id bảo lãnh con (mọi cấp, đệ quy theo parent_guarantee_id) của
+// 1 hoặc nhiều bảo lãnh gốc — includeRoots=true thì gộp luôn chính các id gốc.
+async function collectGuaranteeDescendantIds(rootIds, includeRoots) {
+    const ids = Array.isArray(rootIds) ? rootIds.slice() : [rootIds];
+    const result = includeRoots ? [...ids] : [];
+    let frontier = ids;
+    while (frontier.length) {
+        const [children] = await pool.query('SELECT id FROM ctr_guarantees WHERE parent_guarantee_id IN (?)', [frontier]);
+        const childIds = children.map(c => c.id);
+        if (!childIds.length) break;
+        result.push(...childIds);
+        frontier = childIds;
+    }
+    return result;
+}
+
 // Phạm vi Công ty/Phòng được phép TẠO hợp đồng — null = không giới hạn (toàn
 // bộ hệ thống), mảng rỗng = không được tạo ở đâu cả.
 function getContractCompanyScope(perms) {
@@ -10225,6 +10253,7 @@ app.post('/api/contracts/addendums', requireAuth, requireContractCreateOrAdmin, 
         if (!contractId) return res.status(400).json({ error: 'Vui lòng chọn Hợp đồng liên quan.' });
         const [[contract]] = await pool.query('SELECT * FROM ctr_contracts WHERE id = ?', [contractId]);
         if (!contract) return res.status(400).json({ error: 'Hợp đồng liên quan không tồn tại.' });
+        if (contract.status === 'TERMINATED') return res.status(400).json({ error: 'Hợp đồng đã Thanh lý, không thể thêm phụ lục mới.' });
         if (!canCreateContractFor(req.user.perms, contract.company_id, contract.dept_name)) {
             return res.status(403).json({ error: 'Bạn không có quyền tạo phụ lục cho Hợp đồng thuộc Công ty/Phòng này.' });
         }
@@ -10257,6 +10286,7 @@ app.put('/api/contracts/addendums/:id', requireAuth, requireContractCreateOrAdmi
         const [[addendum]] = await pool.query('SELECT * FROM ctr_addendums WHERE id = ?', [req.params.id]);
         if (!addendum) return res.status(404).json({ error: 'Không tìm thấy phụ lục.' });
         if (addendum.status === 'REPLACED') return res.status(400).json({ error: 'Không thể sửa phụ lục đã Đã thay thế.' });
+        if (addendum.status === 'TERMINATED') return res.status(400).json({ error: 'Không thể sửa phụ lục đã Đã thanh lý (theo Hợp đồng).' });
         const [[contract]] = await pool.query('SELECT * FROM ctr_contracts WHERE id = ?', [addendum.contract_id]);
         if (!contract) return res.status(400).json({ error: 'Hợp đồng gốc của phụ lục không tồn tại.' });
         if (!canCreateContractFor(req.user.perms, contract.company_id, contract.dept_name)) {
@@ -10302,13 +10332,50 @@ app.post('/api/contracts/:id/terminate', requireAuth, requireContractManagerOrAd
             `UPDATE ctr_contracts SET status = 'TERMINATED', terminated_by = ?, terminated_at = ?, terminate_note = ? WHERE id = ?`,
             [req.user.username, now, note || null, contract.id]
         );
-        await writeAuditLog({ module: 'CONTRACT', actionType: 'TERMINATE_CONTRACT', status: 'SUCCESS', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: contract.code, description: `Thanh lý/Chấm dứt hợp đồng [${contract.code}]${note ? `: ${note}` : '.'}` });
+        // Cascade: toàn bộ Phụ lục đang hiệu lực bên trong → Đã thanh lý,
+        // toàn bộ Bảo lãnh đang hiệu lực (trực tiếp + qua Phụ lục + bảo lãnh
+        // con mọi cấp) → Hết hiệu lực. Chỉ tác động bản ghi đang APPROVED —
+        // giữ nguyên các bản ghi đã ở trạng thái cuối khác (Đã thay thế/Hết
+        // hạn/Chờ duyệt/Từ chối).
+        const [addendumsToTerminate] = await pool.query(`UPDATE ctr_addendums SET status = 'TERMINATED' WHERE contract_id = ? AND status = 'APPROVED'`, [contract.id]);
+        const guaranteeIds = await collectContractGuaranteeTreeIds(contract.id);
+        if (guaranteeIds.length) {
+            await pool.query(`UPDATE ctr_guarantees SET status = 'INACTIVE' WHERE id IN (?) AND status = 'APPROVED'`, [guaranteeIds]);
+        }
+        await writeAuditLog({ module: 'CONTRACT', actionType: 'TERMINATE_CONTRACT', status: 'SUCCESS', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: contract.code, description: `Thanh lý/Chấm dứt hợp đồng [${contract.code}]${note ? `: ${note}` : '.'} (cascade ${addendumsToTerminate.affectedRows} phụ lục + ${guaranteeIds.length} bảo lãnh).` });
         res.json({ success: true });
     } catch (err) {
         console.error('❌ Lỗi thanh lý hợp đồng:', err.message);
         res.status(500).json({ error: 'Đã xảy ra lỗi hệ thống, vui lòng thử lại sau.' });
     }
 });
+
+// --- Bảo lãnh phát hành: "Hết hiệu lực" / "Chấm dứt nghĩa vụ bảo lãnh" —
+// 2 hành động thủ công một chiều, CHỈ contractManager/Admin (cùng cấp quyền
+// với Thanh lý Hợp đồng). Cascade xuống toàn bộ bảo lãnh con (mọi cấp) đang
+// APPROVED bên trong — khác "Hết hạn" (EXPIRED) vốn tự động theo ngày và
+// KHÔNG cascade (xem runContractExpiryCheck). ---
+function registerGuaranteeLifecycleAction(actionPath, newStatus, actionLabel, actionType) {
+    app.post(`/api/contracts/guarantees/:id/${actionPath}`, requireAuth, requireContractManagerOrAdmin, async (req, res) => {
+        try {
+            const [[g]] = await pool.query('SELECT * FROM ctr_guarantees WHERE id = ?', [req.params.id]);
+            if (!g) return res.status(404).json({ error: 'Không tìm thấy bảo lãnh.' });
+            if (g.status !== 'APPROVED') return res.status(400).json({ error: `Chỉ áp dụng được "${actionLabel}" cho bảo lãnh đang ở trạng thái Đang hiệu lực.` });
+            await pool.query(`UPDATE ctr_guarantees SET status = ? WHERE id = ?`, [newStatus, g.id]);
+            const childIds = await collectGuaranteeDescendantIds([g.id], false);
+            if (childIds.length) {
+                await pool.query(`UPDATE ctr_guarantees SET status = ? WHERE id IN (?) AND status = 'APPROVED'`, [newStatus, childIds]);
+            }
+            await writeAuditLog({ module: 'CONTRACT', actionType, status: 'SUCCESS', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: g.code, description: `${actionLabel} bảo lãnh phát hành [${g.code}]${childIds.length ? ` (cascade ${childIds.length} bảo lãnh con)` : ''}.` });
+            res.json({ success: true });
+        } catch (err) {
+            console.error(`❌ Lỗi ${actionLabel.toLowerCase()} bảo lãnh phát hành:`, err.message);
+            res.status(500).json({ error: 'Đã xảy ra lỗi hệ thống, vui lòng thử lại sau.' });
+        }
+    });
+}
+registerGuaranteeLifecycleAction('deactivate', 'INACTIVE', 'Hết hiệu lực', 'DEACTIVATE_GUARANTEE');
+registerGuaranteeLifecycleAction('end-obligation', 'OBLIGATION_END', 'Chấm dứt nghĩa vụ bảo lãnh', 'END_OBLIGATION_GUARANTEE');
 
 app.post('/api/contracts/guarantees', requireAuth, requireContractCreateOrAdmin, async (req, res) => {
     try {
@@ -10335,6 +10402,7 @@ app.post('/api/contracts/guarantees', requireAuth, requireContractCreateOrAdmin,
         if (parentGuaranteeId) {
             const [[pg]] = await pool.query('SELECT * FROM ctr_guarantees WHERE id = ?', [parentGuaranteeId]);
             if (!pg) return res.status(400).json({ error: 'Bảo lãnh cha không tồn tại.' });
+            if (pg.status !== 'APPROVED') return res.status(400).json({ error: 'Bảo lãnh cha không ở trạng thái Đang hiệu lực, không thể thêm bảo lãnh con.' });
             parentGuarantee = pg;
             // Bảo lãnh con LUÔN gắn theo đúng Hợp đồng/Phụ lục của bảo lãnh cha — khóa, không cho chọn khác.
             contractId = pg.contract_id;
@@ -10347,10 +10415,12 @@ app.post('/api/contracts/guarantees', requireAuth, requireContractCreateOrAdmin,
         if (contractId) {
             const [[c]] = await pool.query('SELECT * FROM ctr_contracts WHERE id = ?', [contractId]);
             if (!c) return res.status(400).json({ error: 'Hợp đồng không tồn tại.' });
+            if (!parentGuaranteeId && c.status === 'TERMINATED') return res.status(400).json({ error: 'Hợp đồng đã Thanh lý, không thể thêm bảo lãnh mới.' });
             companyId = c.company_id; deptName = c.dept_name;
         } else {
             const [[a]] = await pool.query('SELECT * FROM ctr_addendums WHERE id = ?', [addendumId]);
             if (!a) return res.status(400).json({ error: 'Phụ lục không tồn tại.' });
+            if (!parentGuaranteeId && a.status === 'TERMINATED') return res.status(400).json({ error: 'Phụ lục đã Thanh lý (theo Hợp đồng), không thể thêm bảo lãnh mới.' });
             const [[c]] = await pool.query('SELECT * FROM ctr_contracts WHERE id = ?', [a.contract_id]);
             if (!c) return res.status(400).json({ error: 'Hợp đồng gốc của phụ lục không tồn tại.' });
             companyId = c.company_id; deptName = c.dept_name;
@@ -10389,6 +10459,8 @@ app.put('/api/contracts/guarantees/:id', requireAuth, requireContractCreateOrAdm
         const [[g]] = await pool.query('SELECT * FROM ctr_guarantees WHERE id = ?', [req.params.id]);
         if (!g) return res.status(404).json({ error: 'Không tìm thấy bảo lãnh.' });
         if (g.status === 'REPLACED') return res.status(400).json({ error: 'Không thể sửa bảo lãnh đã Đã thay thế.' });
+        if (g.status === 'INACTIVE') return res.status(400).json({ error: 'Không thể sửa bảo lãnh đã Hết hiệu lực.' });
+        if (g.status === 'OBLIGATION_END') return res.status(400).json({ error: 'Không thể sửa bảo lãnh đã Chấm dứt nghĩa vụ bảo lãnh.' });
 
         let companyId, deptName;
         if (g.contract_id) {

@@ -2669,7 +2669,7 @@
           <select id="contractFilterStatus" data-evt-change="resetPageAndRerender" data-args='["contractList","renderContractList"]' class="w-full border p-1.5 rounded bg-white">
             <option value="">-- Tất cả --</option>
             <option value="PENDING">Chờ duyệt</option>
-            <option value="APPROVED">Đã duyệt</option>
+            <option value="APPROVED">Đang hiệu lực</option>
             <option value="REJECTED">Từ chối</option>
             <option value="TERMINATED">Đã thanh lý</option>
             <option value="EXPIRED">Hết hạn</option>
@@ -2693,10 +2693,12 @@
           <select id="guaranteeFilterStatus" data-evt-change="resetPageAndRerender" data-args='["guaranteeList","renderGuaranteeFlatList"]' class="w-full border p-1.5 rounded bg-white">
             <option value="">-- Tất cả --</option>
             <option value="PENDING">Chờ duyệt</option>
-            <option value="APPROVED">Đã duyệt</option>
+            <option value="APPROVED">Đang hiệu lực</option>
             <option value="REJECTED">Từ chối</option>
             <option value="REPLACED">Đã thay thế</option>
             <option value="EXPIRED">Hết hạn</option>
+            <option value="INACTIVE">Hết hiệu lực</option>
+            <option value="OBLIGATION_END">Chấm dứt nghĩa vụ bảo lãnh</option>
           </select>
         </div>
         <div>

@@ -12595,17 +12595,21 @@ function isPerpetualSoftware(softwareId) {
     }
 
     function contractStatusBadge(status) {
-      if (status === 'APPROVED') return `<span class="text-[10px] font-bold text-success-700 bg-success-100 px-2 py-0.5 rounded-full whitespace-nowrap">Đã duyệt</span>`;
+      if (status === 'APPROVED') return `<span class="text-[10px] font-bold text-success-700 bg-success-100 px-2 py-0.5 rounded-full whitespace-nowrap">Đang hiệu lực</span>`;
       if (status === 'REJECTED') return `<span class="text-[10px] font-bold text-danger-700 bg-danger-100 px-2 py-0.5 rounded-full whitespace-nowrap">Từ chối</span>`;
       if (status === 'REPLACED') return `<span class="text-[10px] font-bold text-gray-600 bg-gray-200 px-2 py-0.5 rounded-full whitespace-nowrap">Đã thay thế</span>`;
       if (status === 'TERMINATED') return `<span class="text-[10px] font-bold text-slate-700 bg-slate-200 px-2 py-0.5 rounded-full whitespace-nowrap">Đã thanh lý</span>`;
       if (status === 'EXPIRED') return `<span class="text-[10px] font-bold text-red-700 bg-red-100 px-2 py-0.5 rounded-full whitespace-nowrap">Hết hạn</span>`;
+      if (status === 'INACTIVE') return `<span class="text-[10px] font-bold text-purple-700 bg-purple-100 px-2 py-0.5 rounded-full whitespace-nowrap">Hết hiệu lực</span>`;
+      if (status === 'OBLIGATION_END') return `<span class="text-[10px] font-bold text-rose-800 bg-rose-100 px-2 py-0.5 rounded-full whitespace-nowrap">Chấm dứt nghĩa vụ bảo lãnh</span>`;
       return `<span class="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full whitespace-nowrap">Chờ duyệt</span>`;
     }
-    // Sửa được khi đang Chờ duyệt/Đã duyệt/Hết hạn/Từ chối — KHÔNG sửa được
-    // bản ghi đã Thanh lý/Đã thay thế (trạng thái cuối, dùng "⇄ Thay thế" nếu
-    // cần thay đổi nội dung/liên kết thay vì sửa trực tiếp).
-    function canEditContractRecord(status) { return status !== 'TERMINATED' && status !== 'REPLACED'; }
+    // Sửa được khi đang Chờ duyệt/Đang hiệu lực/Hết hạn/Từ chối — KHÔNG sửa
+    // được bản ghi ở trạng thái cuối (Thanh lý/Đã thay thế/Hết hiệu lực/Chấm
+    // dứt nghĩa vụ bảo lãnh), dùng "⇄ Thay thế" nếu cần thay đổi nội dung/
+    // liên kết thay vì sửa trực tiếp.
+    const CONTRACT_LOCKED_STATUSES = new Set(['TERMINATED', 'REPLACED', 'INACTIVE', 'OBLIGATION_END']);
+    function canEditContractRecord(status) { return !CONTRACT_LOCKED_STATUSES.has(status); }
     // Quét toàn bộ cây Phụ lục + Bảo lãnh (mọi cấp, kể cả bảo lãnh con) của 1
     // Hợp đồng, trả về true nếu có ÍT NHẤT 1 phần tử đang "Đã thay thế" —
     // dùng cho bộ lọc "⇄ Có Phụ lục/Bảo lãnh đã thay thế" ở tab Hợp đồng.
@@ -13001,7 +13005,7 @@ function isPerpetualSoftware(softwareId) {
           <div>
             <div class="flex justify-between items-center mb-1">
               <h4 class="font-bold text-gray-700 text-xs">📎 Phụ lục hợp đồng (${addendums.length})</h4>
-              ${canWriteContract() ? `<button ${dc('openAddendumModal', contract.id)} class="text-[11px] font-semibold text-blue-600 hover:underline">+ Thêm phụ lục</button>` : ''}
+              ${canWriteContract() && contract.status !== 'TERMINATED' ? `<button ${dc('openAddendumModal', contract.id)} class="text-[11px] font-semibold text-blue-600 hover:underline">+ Thêm phụ lục</button>` : ''}
             </div>
             ${addendums.length === 0 ? '<div class="text-xs text-gray-400 italic">Chưa có phụ lục.</div>' : addendums.map(a => {
               const replacedByAddendum = ContractDB.addendums.find(x => x.replacesAddendumId === a.id && x.status !== 'REJECTED');
@@ -13029,7 +13033,7 @@ function isPerpetualSoftware(softwareId) {
                 ${renderAttachmentList('ADDENDUM', a.id)}
                 <div class="mt-1.5 flex justify-between items-center">
                   <span class="text-[10px] text-gray-400">Bảo lãnh gắn phụ lục này: ${addendumRootGuarantees(a.id).length}</span>
-                  ${canWriteContract() ? `<button ${dc('openGuaranteeModal', 'addendum', a.id)} class="text-[11px] font-semibold text-blue-600 hover:underline">+ Thêm bảo lãnh</button>` : ''}
+                  ${canWriteContract() && a.status !== 'TERMINATED' ? `<button ${dc('openGuaranteeModal', 'addendum', a.id)} class="text-[11px] font-semibold text-blue-600 hover:underline">+ Thêm bảo lãnh</button>` : ''}
                 </div>
                 ${addendumRootGuarantees(a.id).map(g => renderGuaranteeNode(g, 1)).join('')}
               </div>`;
@@ -13038,7 +13042,7 @@ function isPerpetualSoftware(softwareId) {
           <div>
             <div class="flex justify-between items-center mb-1">
               <h4 class="font-bold text-gray-700 text-xs">🛡️ Bảo lãnh phát hành gắn thẳng Hợp đồng (${rootGuarantees.length})</h4>
-              ${canWriteContract() ? `<button ${dc('openGuaranteeModal', 'contract', contract.id)} class="text-[11px] font-semibold text-blue-600 hover:underline">+ Thêm bảo lãnh</button>` : ''}
+              ${canWriteContract() && contract.status !== 'TERMINATED' ? `<button ${dc('openGuaranteeModal', 'contract', contract.id)} class="text-[11px] font-semibold text-blue-600 hover:underline">+ Thêm bảo lãnh</button>` : ''}
             </div>
             ${rootGuarantees.length === 0 ? '<div class="text-xs text-gray-400 italic">Chưa có bảo lãnh.</div>' : rootGuarantees.map(g => renderGuaranteeNode(g, 0)).join('')}
           </div>
@@ -13064,9 +13068,11 @@ function isPerpetualSoftware(softwareId) {
             </div>
             <div class="flex gap-1 flex-wrap justify-end">
               ${canDecide ? `<button ${dc('approveGuarantee', g.id)} class="text-[11px] font-bold text-white bg-green-600 hover:bg-green-700 px-2 py-0.5 rounded">✓ Duyệt</button><button ${dc('rejectGuarantee', g.id)} class="text-[11px] font-bold text-white bg-red-600 hover:bg-red-700 px-2 py-0.5 rounded">✕ Từ chối</button>` : ''}
-              ${canWriteContract() ? `<button ${dc('openGuaranteeModal', 'child', g.id)} class="text-[11px] font-semibold text-blue-600 hover:underline">+ Con</button>` : ''}
+              ${canWriteContract() && canEditContractRecord(g.status) ? `<button ${dc('openGuaranteeModal', 'child', g.id)} class="text-[11px] font-semibold text-blue-600 hover:underline">+ Con</button>` : ''}
               ${canWriteContract() && g.status === 'APPROVED' && !replacedBy ? `<button ${dc('openGuaranteeModal', 'replace', g.id)} class="text-[11px] font-semibold text-indigo-600 hover:underline">⇄ Thay thế</button>` : ''}
               ${canWriteContract() && canEditContractRecord(g.status) ? `<button ${dc('openEditGuaranteeModalFromMenu', g.id)} class="text-[11px] font-semibold text-blue-600 hover:underline">✎ Sửa</button>` : ''}
+              ${canTerminateContract() && g.status === 'APPROVED' ? `<button ${dc('deactivateGuarantee', g.id)} class="text-[11px] font-semibold text-purple-700 hover:underline">⏹ Hết hiệu lực</button>` : ''}
+              ${canTerminateContract() && g.status === 'APPROVED' ? `<button ${dc('endGuaranteeObligation', g.id)} class="text-[11px] font-semibold text-rose-700 hover:underline">🛑 Chấm dứt nghĩa vụ</button>` : ''}
               <button ${dc('openCtrHistoryModalFromMenu', 'GUARANTEE', g.id)} class="text-[11px] font-semibold text-slate-500 hover:underline">🕘 Lịch sử</button>
               ${currentUser.perms.admin ? `<button ${dc('deleteGuarantee', g.id)} class="text-[11px] font-semibold text-red-700 border border-red-300 hover:bg-red-50 px-2 py-0.5 rounded">🗑 Xóa</button>` : ''}
             </div>
@@ -13120,6 +13126,8 @@ function isPerpetualSoftware(softwareId) {
         canDecide ? `<button ${dc('rejectGuaranteeFromMenu', g.id)} class="block w-full text-left px-3 py-2 text-xs text-danger-600 hover:bg-gray-100">✕ Từ chối</button>` : '',
         `<button ${dc('openGuaranteeViewModalFromMenu', g.id)} class="block w-full text-left px-3 py-2 text-xs text-blue-700 hover:bg-gray-100">👁 Xem</button>`,
         (canWriteContract() && canEditContractRecord(g.status)) ? `<button ${dc('openEditGuaranteeModalFromMenu', g.id)} class="block w-full text-left px-3 py-2 text-xs text-blue-700 hover:bg-gray-100">✎ Sửa</button>` : '',
+        (canTerminateContract() && g.status === 'APPROVED') ? `<button ${dc('deactivateGuaranteeFromMenu', g.id)} class="block w-full text-left px-3 py-2 text-xs text-purple-700 hover:bg-gray-100">⏹ Hết hiệu lực</button>` : '',
+        (canTerminateContract() && g.status === 'APPROVED') ? `<button ${dc('endGuaranteeObligationFromMenu', g.id)} class="block w-full text-left px-3 py-2 text-xs text-rose-700 hover:bg-gray-100">🛑 Chấm dứt nghĩa vụ bảo lãnh</button>` : '',
         canDownloadContractAttachment() ? `<button ${dc('downloadGuaranteeAttachmentFromMenu', g.id)} class="block w-full text-left px-3 py-2 text-xs text-emerald-700 hover:bg-gray-100">⬇ Tải</button>` : '',
         canPrintContract() ? `<button ${dc('printContractFromMenu', 'guarantee', g.id)} class="block w-full text-left px-3 py-2 text-xs text-indigo-700 hover:bg-gray-100">🖨️ In</button>` : '',
         `<button ${dc('openCtrHistoryModalFromMenu', 'GUARANTEE', g.id)} class="block w-full text-left px-3 py-2 text-xs text-slate-600 hover:bg-gray-100">🕘 Lịch sử thay đổi</button>`,
@@ -13508,6 +13516,8 @@ function isPerpetualSoftware(softwareId) {
     function approveGuaranteeFromMenu(id) { closeAllRowMenus(); approveGuarantee(id); }
     function rejectGuaranteeFromMenu(id) { closeAllRowMenus(); rejectGuarantee(id); }
     function deleteGuaranteeFromMenu(id) { closeAllRowMenus(); deleteGuarantee(id); }
+    function deactivateGuaranteeFromMenu(id) { closeAllRowMenus(); deactivateGuarantee(id); }
+    function endGuaranteeObligationFromMenu(id) { closeAllRowMenus(); endGuaranteeObligation(id); }
     function openGuaranteeViewModalFromMenu(id) { closeAllRowMenus(); openGuaranteeViewModal(id); }
     function downloadGuaranteeAttachmentFromMenu(id) { closeAllRowMenus(); downloadGuaranteeAttachment(id); }
     function downloadContractAttachmentFromMenu(id) { closeAllRowMenus(); downloadContractAttachment(id); }
@@ -13547,6 +13557,36 @@ function isPerpetualSoftware(softwareId) {
         showToast('Đã thanh lý hợp đồng.', 'success');
         await reloadContractData();
         renderContractList();
+      } catch (err) { showToast(err.message, 'danger'); }
+    }
+
+    // --- Bảo lãnh phát hành: 2 nút chủ động chuyển trạng thái cuối (một
+    // chiều, CHỈ contractManager/Admin — cùng quyền với Thanh lý Hợp đồng).
+    // Khác nhau về Ý NGHĨA nghiệp vụ: "Hết hiệu lực" = bảo lãnh không còn
+    // hiệu lực nữa dù còn hạn; "Chấm dứt nghĩa vụ bảo lãnh" = bên bảo lãnh
+    // không còn nghĩa vụ phải thực hiện nữa (do người dùng quyết định, không
+    // phải do hết hạn). Cả 2 đều cascade xuống toàn bộ bảo lãnh con (mọi
+    // cấp) đang hiệu lực bên trong — xem server /deactivate, /end-obligation. ---
+    async function deactivateGuarantee(id) {
+      const ok = await showConfirm({ title: 'Hết hiệu lực Bảo lãnh', message: 'Xác nhận chuyển bảo lãnh này (và bảo lãnh con bên trong) sang "Hết hiệu lực"? Không thể hoàn tác.', danger: true, confirmText: 'Hết hiệu lực' });
+      if (!ok) return;
+      try {
+        await apiFetch(`/api/contracts/guarantees/${id}/deactivate`, { method: 'POST' });
+        showToast('Đã chuyển bảo lãnh sang Hết hiệu lực.', 'success');
+        await reloadContractData();
+        renderContractList();
+        if (!document.getElementById('contractSubGuarantees').classList.contains('hidden')) renderGuaranteeFlatList();
+      } catch (err) { showToast(err.message, 'danger'); }
+    }
+    async function endGuaranteeObligation(id) {
+      const ok = await showConfirm({ title: 'Chấm dứt nghĩa vụ bảo lãnh', message: 'Xác nhận chuyển bảo lãnh này (và bảo lãnh con bên trong) sang "Chấm dứt nghĩa vụ bảo lãnh"? Không thể hoàn tác.', danger: true, confirmText: 'Chấm dứt nghĩa vụ' });
+      if (!ok) return;
+      try {
+        await apiFetch(`/api/contracts/guarantees/${id}/end-obligation`, { method: 'POST' });
+        showToast('Đã chấm dứt nghĩa vụ bảo lãnh.', 'success');
+        await reloadContractData();
+        renderContractList();
+        if (!document.getElementById('contractSubGuarantees').classList.contains('hidden')) renderGuaranteeFlatList();
       } catch (err) { showToast(err.message, 'danger'); }
     }
 
@@ -13866,7 +13906,7 @@ function isPerpetualSoftware(softwareId) {
     // (không phải xuất PDF), quyền contractPrinter (cộng thêm) hoặc Manager/
     // Admin. ---
     function contractStatusPlainLabel(status) {
-      return { PENDING: 'Chờ duyệt', APPROVED: 'Đã duyệt', REJECTED: 'Từ chối', TERMINATED: 'Đã thanh lý', REPLACED: 'Đã thay thế', EXPIRED: 'Hết hạn' }[status] || status;
+      return { PENDING: 'Chờ duyệt', APPROVED: 'Đang hiệu lực', REJECTED: 'Từ chối', TERMINATED: 'Đã thanh lý', REPLACED: 'Đã thay thế', EXPIRED: 'Hết hạn', INACTIVE: 'Hết hiệu lực', OBLIGATION_END: 'Chấm dứt nghĩa vụ bảo lãnh' }[status] || status;
     }
     function buildContractPrintHtml({ title, code, rows, attachments }) {
       const rowsHtml = rows.map(([label, value]) => `<tr><td class="label">${escapeHtml(label)}</td><td>${escapeHtml(String(value))}</td></tr>`).join('');
