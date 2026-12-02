@@ -698,7 +698,7 @@
     // showPrompt({title, message, placeholder, required}) -> Promise<string|null>
     // Modal nhập văn bản tự do (thay cho prompt() mặc định) — trả về chuỗi đã
     // gõ khi bấm Xác Nhận, hoặc null nếu bấm Hủy.
-    function showPrompt({ title = 'Nhập thông tin', message = '', placeholder = '', required = false, confirmText = 'Xác Nhận' }) {
+    function showPrompt({ title = 'Nhập thông tin', message = '', placeholder = '', required = false, confirmText = 'Xác Nhận', defaultValue = '' }) {
       return new Promise(resolve => {
         const modal = document.getElementById('confirmModal');
         document.getElementById('confirmModalIcon').innerText = 'ℹ️';
@@ -713,7 +713,7 @@
         okBtn.className = 'text-white px-4 py-2 rounded text-sm font-bold bg-brand-600 hover:bg-brand-700';
 
         inputBox.classList.remove('hidden');
-        input.value = '';
+        input.value = defaultValue || '';
         input.placeholder = placeholder;
 
         function cleanup(result) {
@@ -12561,7 +12561,7 @@ function isPerpetualSoftware(softwareId) {
     function canViewContractModule(p) {
       return !!(p.admin || p.contractManager || p.contractCreator || p.contractApprover || p.contractSelfApprove || p.contractViewer || p.contractDownloader || p.contractPrinter || p.contractDeptViewer || p.contractRelatedUnitViewer);
     }
-    const ContractDB = { companies: [], depts: [], contracts: [], addendums: [], guarantees: [], attachments: [], createScope: { companyIds: null, deptNames: null }, loaded: false };
+    const ContractDB = { companies: [], depts: [], contracts: [], addendums: [], guarantees: [], attachments: [], counterparties: [], issuers: [], createScope: { companyIds: null, deptNames: null }, loaded: false };
     const contractExpandedIds = new Set();
     const guaranteeExpandedIds = new Set();
 
@@ -12574,8 +12574,11 @@ function isPerpetualSoftware(softwareId) {
       ContractDB.addendums = data.addendums || [];
       ContractDB.guarantees = data.guarantees || [];
       ContractDB.attachments = data.attachments || [];
+      ContractDB.counterparties = data.counterparties || [];
+      ContractDB.issuers = data.issuers || [];
       ContractDB.createScope = data.createScope || { companyIds: null, deptNames: null };
       ContractDB.loaded = true;
+      renderCtrCatalogDatalists();
     }
     async function reloadContractData() {
       ContractDB.loaded = false;
@@ -12586,12 +12589,80 @@ function isPerpetualSoftware(softwareId) {
       document.getElementById('contractSubContracts').classList.toggle('hidden', name !== 'contracts');
       document.getElementById('contractSubGuarantees').classList.toggle('hidden', name !== 'guarantees');
       document.getElementById('contractSubReports').classList.toggle('hidden', name !== 'reports');
+      document.getElementById('contractSubCatalog').classList.toggle('hidden', name !== 'catalog');
       document.getElementById('btnContractSubContracts').classList.toggle('active', name === 'contracts');
       document.getElementById('btnContractSubGuarantees').classList.toggle('active', name === 'guarantees');
       document.getElementById('btnContractSubReports').classList.toggle('active', name === 'reports');
+      document.getElementById('btnContractSubCatalog').classList.toggle('active', name === 'catalog');
       if (name === 'contracts') renderContractList();
       if (name === 'guarantees') renderGuaranteeFlatList();
       if (name === 'reports') renderContractReports();
+      if (name === 'catalog') renderCtrCatalogLists();
+    }
+
+    // --- Danh mục "Đối tác" (Hợp đồng) / "Đơn vị phát hành" (Bảo lãnh) — từ
+    // nay 2 trường này PHẢI chọn đúng tên có sẵn ở đây (input + datalist,
+    // server validate khi lưu), không còn cho gõ tự do nữa. Quản lý CHỈ
+    // contractManager/Admin (xem canManageContractCatalog). ---
+    function canManageContractCatalog() {
+      const p = currentUser.perms;
+      return !!(p.admin || p.contractManager);
+    }
+    function renderCtrCatalogDatalists() {
+      const cpEl = document.getElementById('ctrCounterpartyDatalist');
+      const isEl = document.getElementById('ctrIssuerDatalist');
+      if (cpEl) cpEl.innerHTML = ContractDB.counterparties.filter(c => c.active).map(c => `<option value="${escapeJsAttr(c.name)}">`).join('');
+      if (isEl) isEl.innerHTML = ContractDB.issuers.filter(i => i.active).map(i => `<option value="${escapeJsAttr(i.name)}">`).join('');
+    }
+    function renderCtrCatalogList(containerId, items, type) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      const canManage = canManageContractCatalog();
+      el.innerHTML = items.length ? items.map(it => `
+        <div class="flex justify-between items-center border-b py-1.5 text-xs">
+          <span class="${it.active ? '' : 'text-gray-400 line-through'}">${escapeHtml(it.name)}</span>
+          <div class="flex gap-2 items-center shrink-0">
+            ${!it.active ? '<span class="badge text-[10px] font-bold text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">Ngừng dùng</span>' : ''}
+            ${canManage ? `<button ${dc('renameCtrCatalogItem', type, it.id, it.name)} class="text-blue-600 hover:underline">Sửa</button>` : ''}
+            ${canManage ? `<button ${dc('toggleCtrCatalogItem', type, it.id, !it.active)} class="${it.active ? 'text-amber-600' : 'text-emerald-600'} hover:underline">${it.active ? 'Ngừng dùng' : 'Dùng lại'}</button>` : ''}
+          </div>
+        </div>`).join('') : '<div class="text-xs text-gray-400 italic py-2">Chưa có mục nào.</div>';
+    }
+    function renderCtrCatalogLists() {
+      renderCtrCatalogList('ctrCounterpartyList', ContractDB.counterparties, 'counterparties');
+      renderCtrCatalogList('ctrIssuerList', ContractDB.issuers, 'issuers');
+      document.getElementById('ctrCatalogAddBox').classList.toggle('hidden', !canManageContractCatalog());
+    }
+    async function addCtrCatalogItem(type) {
+      const inputId = type === 'counterparties' ? 'ctrCatalogNewCounterparty' : 'ctrCatalogNewIssuer';
+      const input = document.getElementById(inputId);
+      const name = input.value.trim();
+      if (!name) return;
+      try {
+        await apiFetch(`/api/contracts/${type}`, { method: 'POST', body: JSON.stringify({ name }) });
+        input.value = '';
+        showToast('Đã thêm vào danh mục.', 'success');
+        await reloadContractData();
+        renderCtrCatalogLists();
+      } catch (err) { showToast(err.message, 'danger'); }
+    }
+    async function renameCtrCatalogItem(type, id, oldName) {
+      const name = await showPrompt({ title: 'Sửa tên', message: 'Tên mới:', placeholder: oldName, defaultValue: oldName });
+      if (name === null || !name.trim() || name.trim() === oldName) return;
+      try {
+        await apiFetch(`/api/contracts/${type}/${id}`, { method: 'PUT', body: JSON.stringify({ name: name.trim() }) });
+        showToast('Đã cập nhật.', 'success');
+        await reloadContractData();
+        renderCtrCatalogLists();
+      } catch (err) { showToast(err.message, 'danger'); }
+    }
+    async function toggleCtrCatalogItem(type, id, nextActive) {
+      try {
+        await apiFetch(`/api/contracts/${type}/${id}`, { method: 'PUT', body: JSON.stringify({ active: nextActive }) });
+        showToast(nextActive ? 'Đã dùng lại.' : 'Đã ngừng dùng.', 'success');
+        await reloadContractData();
+        renderCtrCatalogLists();
+      } catch (err) { showToast(err.message, 'danger'); }
     }
 
     function contractStatusBadge(status) {
@@ -12627,6 +12698,29 @@ function isPerpetualSoftware(softwareId) {
         visited.add(gid);
         const g = ContractDB.guarantees.find(x => x.id === gid);
         if (g && g.status === 'REPLACED') return true;
+        ContractDB.guarantees.filter(x => x.parentGuaranteeId === gid).forEach(ch => stack.push(ch.id));
+      }
+      return false;
+    }
+    // Tìm kiếm ở tab Hợp đồng: ngoài mã/tên/đối tác/mã hợp đồng gốc của
+    // chính Hợp đồng, khớp luôn nếu bất kỳ Phụ lục/Bảo lãnh nào (mọi cấp)
+    // bên trong có "Mã gốc" khớp — người quản lý tìm theo mã giấy/bên ngoài
+    // trước tiên, không nhớ nó thuộc Hợp đồng/Phụ lục/Bảo lãnh nào.
+    function contractTreeOriginalCodeMatches(contractId, search) {
+      const addendums = ContractDB.addendums.filter(a => a.contractId === contractId);
+      if (addendums.some(a => (a.originalCode || '').toLowerCase().includes(search))) return true;
+      const addendumIds = addendums.map(a => a.id);
+      const rootGuaranteeIds = ContractDB.guarantees
+        .filter(g => g.contractId === contractId || (g.addendumId && addendumIds.includes(g.addendumId)))
+        .map(g => g.id);
+      const stack = [...rootGuaranteeIds];
+      const visited = new Set();
+      while (stack.length) {
+        const gid = stack.pop();
+        if (visited.has(gid)) continue;
+        visited.add(gid);
+        const g = ContractDB.guarantees.find(x => x.id === gid);
+        if (g && (g.originalCode || '').toLowerCase().includes(search)) return true;
         ContractDB.guarantees.filter(x => x.parentGuaranteeId === gid).forEach(ch => stack.push(ch.id));
       }
       return false;
@@ -12937,7 +13031,7 @@ function isPerpetualSoftware(softwareId) {
       // 1 phần tử đang "Đã thay thế" mới hiện ra.
       if (statusFilter === 'REPLACED_TREE') filtered = filtered.filter(c => contractHasReplacedInTree(c.id));
       else if (statusFilter) filtered = filtered.filter(c => c.status === statusFilter);
-      if (search) filtered = filtered.filter(c => `${c.code} ${c.name} ${c.counterparty || ''}`.toLowerCase().includes(search));
+      if (search) filtered = filtered.filter(c => `${c.code} ${c.name} ${c.counterparty || ''} ${c.originalCode || ''}`.toLowerCase().includes(search) || contractTreeOriginalCodeMatches(c.id, search));
 
       if (filtered.length === 0) {
         container.innerHTML = `<div class="text-center text-gray-500 text-sm p-6 border rounded bg-gray-50">Không tìm thấy hợp đồng nào khớp bộ lọc.</div>`;
@@ -12949,6 +13043,12 @@ function isPerpetualSoftware(softwareId) {
       // đúng Phụ lục/Bảo lãnh nào đang "Đã thay thế" nằm ở đâu, không bắt bấm
       // "Chi tiết" thêm 1 lần nữa mới tìm ra.
       if (statusFilter === 'REPLACED_TREE') pageItems.forEach(c => contractExpandedIds.add(c.id));
+      // Tìm kiếm khớp qua "Mã gốc" của Phụ lục/Bảo lãnh bên trong (không
+      // khớp trực tiếp ở chính Hợp đồng) thì cũng tự mở rộng, cùng lý do.
+      if (search) pageItems.forEach(c => {
+        const selfMatch = `${c.code} ${c.name} ${c.counterparty || ''} ${c.originalCode || ''}`.toLowerCase().includes(search);
+        if (!selfMatch) contractExpandedIds.add(c.id);
+      });
       container.innerHTML = pageItems.map(c => {
         const expanded = contractExpandedIds.has(c.id);
         // Gọn cột/hàng Thao tác (phản hồi người dùng: hàng nút trước đây quá
@@ -12974,7 +13074,7 @@ function isPerpetualSoftware(softwareId) {
               <div>
                 <div class="font-mono text-[11px] text-gray-400">${escapeHtml(c.code)}</div>
                 <div class="font-bold text-gray-800">${escapeHtml(c.name)} ${contractStatusBadge(c.status)}</div>
-                <div class="text-xs text-gray-500 mt-1">${escapeHtml(companyNameById(c.companyId))} · ${escapeHtml(c.deptName)}${c.counterparty ? ' · Đối tác: ' + escapeHtml(c.counterparty) : ''}${c.contractDate ? ' · Ký ngày ' + escapeHtml(fmtDateVN(c.contractDate)) : ''}${c.expiryDate ? ' · Hết hạn ' + escapeHtml(fmtDateVN(c.expiryDate)) : ''}${c.value ? ' · ' + formatMoney(c.value) : ''}</div>
+                <div class="text-xs text-gray-500 mt-1">${escapeHtml(companyNameById(c.companyId))} · ${escapeHtml(c.deptName)}${c.counterparty ? ' · Đối tác: ' + escapeHtml(c.counterparty) : ''}${c.contractDate ? ' · Ký ngày ' + escapeHtml(fmtDateVN(c.contractDate)) : ''}${c.expiryDate ? ' · Hết hạn ' + escapeHtml(fmtDateVN(c.expiryDate)) : ''}${c.value ? ' · ' + formatMoney(c.value) : ''}${c.originalCode ? ' · Mã gốc: ' + escapeHtml(c.originalCode) : ''}</div>
                 ${c.relatedDepts && c.relatedDepts.length ? `<div class="text-[11px] text-indigo-600 mt-0.5">🔗 Đơn vị liên quan: ${escapeHtml(relatedDeptsDisplayLabel(c.relatedDepts))}</div>` : ''}
                 ${c.status === 'REJECTED' && c.rejectReason ? `<div class="text-xs text-red-600 mt-1">Lý do từ chối: ${escapeHtml(c.rejectReason)}</div>` : ''}
                 ${c.status === 'TERMINATED' ? `<div class="text-xs text-slate-600 mt-1">Đã thanh lý bởi ${escapeHtml(c.terminatedBy || '')} lúc ${escapeHtml(c.terminatedAt || '')}${c.terminateNote ? ' — ' + escapeHtml(c.terminateNote) : ''}</div>` : ''}
@@ -13015,7 +13115,7 @@ function isPerpetualSoftware(softwareId) {
                   <div>
                     <div class="font-mono text-[10px] text-gray-400">${escapeHtml(a.code)}</div>
                     <div class="text-sm font-semibold">${escapeHtml(a.name)} ${contractStatusBadge(a.status)}</div>
-                    ${a.addendumDate || a.expiryDate ? `<div class="text-[11px] text-gray-500">${a.addendumDate ? 'Ký ngày ' + escapeHtml(fmtDateVN(a.addendumDate)) : ''}${a.addendumDate && a.expiryDate ? ' · ' : ''}${a.expiryDate ? 'Hết hạn ' + escapeHtml(fmtDateVN(a.expiryDate)) : ''}</div>` : ''}
+                    ${a.addendumDate || a.expiryDate || a.originalCode ? `<div class="text-[11px] text-gray-500">${a.addendumDate ? 'Ký ngày ' + escapeHtml(fmtDateVN(a.addendumDate)) : ''}${a.addendumDate && a.expiryDate ? ' · ' : ''}${a.expiryDate ? 'Hết hạn ' + escapeHtml(fmtDateVN(a.expiryDate)) : ''}${a.originalCode ? ((a.addendumDate || a.expiryDate) ? ' · ' : '') + 'Mã gốc: ' + escapeHtml(a.originalCode) : ''}</div>` : ''}
                     ${renderReplaceNote(a.replacesAddendumId, ContractDB.addendums)}
                     ${replacedByAddendum ? `<div class="text-[11px] text-gray-500">↳ Đã có phụ lục thay thế: ${escapeHtml(replacedByAddendum.code)}</div>` : ''}
                     ${a.relatedDepts && a.relatedDepts.length ? `<div class="text-[11px] text-indigo-600">🔗 Đơn vị liên quan: ${escapeHtml(relatedDeptsDisplayLabel(a.relatedDepts))}</div>` : ''}
@@ -13059,7 +13159,7 @@ function isPerpetualSoftware(softwareId) {
             <div>
               <div class="font-mono text-[10px] text-gray-400">${escapeHtml(g.code)}</div>
               <div class="text-sm font-semibold">${escapeHtml(g.name)} ${contractStatusBadge(g.status)}</div>
-              <div class="text-[11px] text-gray-500">${g.issuer ? escapeHtml(g.issuer) + ' · ' : ''}${g.value ? formatMoney(g.value) + ' · ' : ''}${termLabel}</div>
+              <div class="text-[11px] text-gray-500">${g.issuer ? escapeHtml(g.issuer) + ' · ' : ''}${g.value ? formatMoney(g.value) + ' · ' : ''}${termLabel}${g.originalCode ? ' · Mã gốc: ' + escapeHtml(g.originalCode) : ''}</div>
               ${renderReplaceNote(g.replacesGuaranteeId, ContractDB.guarantees)}
               ${replacedBy ? `<div class="text-[11px] text-gray-500">↳ Đã có bảo lãnh thay thế: ${escapeHtml(replacedBy.code)}</div>` : ''}
               ${g.status === 'REJECTED' && g.rejectReason ? `<div class="text-[11px] text-red-600">Lý do: ${escapeHtml(g.rejectReason)}</div>` : ''}
@@ -13099,7 +13199,7 @@ function isPerpetualSoftware(softwareId) {
     function guaranteeChildrenOf(id) { return ContractDB.guarantees.filter(x => x.parentGuaranteeId === id); }
     function guaranteeMatchesFilterText(g, statusFilter, search) {
       if (statusFilter && g.status !== statusFilter) return false;
-      if (search && !`${g.code} ${g.name} ${g.issuer || ''}`.toLowerCase().includes(search)) return false;
+      if (search && !`${g.code} ${g.name} ${g.issuer || ''} ${g.originalCode || ''}`.toLowerCase().includes(search)) return false;
       return true;
     }
     // Có lọc đang bật (trạng thái/tìm kiếm) → 1 bảo lãnh cha vẫn phải hiện ra
@@ -13139,7 +13239,7 @@ function isPerpetualSoftware(softwareId) {
         : (depth > 0 ? '<span class="text-gray-300 text-[11px] w-4 inline-block text-center shrink-0">↳</span>' : '<span class="w-4 inline-block shrink-0"></span>');
       const row = `<tr class="hover:bg-gray-50 ${depth > 0 ? 'bg-gray-50/70' : ''}">
           <td class="border p-2 font-mono text-[11px]"><div class="flex items-center gap-1.5" style="padding-left:${indent}px">${caretOrConnector}<span>${escapeHtml(g.code)}</span></div></td>
-          <td class="border p-2">${escapeHtml(g.name)}${renderReplaceNote(g.replacesGuaranteeId, ContractDB.guarantees)}${renderPendingEditNote(g)}</td>
+          <td class="border p-2">${escapeHtml(g.name)}${g.originalCode ? `<div class="text-[10px] text-gray-400">Mã gốc: ${escapeHtml(g.originalCode)}</div>` : ''}${renderReplaceNote(g.replacesGuaranteeId, ContractDB.guarantees)}${renderPendingEditNote(g)}</td>
           <td class="border p-2 text-[11px]">${escapeHtml(guaranteeParentRefLabel(g))}${children.length ? ` <span class="text-gray-400">(${children.length} con)</span>` : ''}</td>
           <td class="border p-2">${escapeHtml(g.issuer || '—')}</td>
           <td class="border p-2 text-right">${g.value ? formatMoney(g.value) : '—'}</td>
@@ -13208,6 +13308,7 @@ function isPerpetualSoftware(softwareId) {
       document.getElementById('contractSaveBtn').textContent = 'Gửi duyệt';
       document.getElementById('contractName').value = '';
       document.getElementById('contractCounterparty').value = '';
+      document.getElementById('contractOriginalCode').value = '';
       document.getElementById('contractDate').value = '';
       document.getElementById('contractExpiryDate').value = '';
       document.getElementById('contractValue').value = '';
@@ -13230,6 +13331,7 @@ function isPerpetualSoftware(softwareId) {
       document.getElementById('contractSaveBtn').textContent = '💾 Lưu thay đổi';
       document.getElementById('contractName').value = c.name;
       document.getElementById('contractCounterparty').value = c.counterparty || '';
+      document.getElementById('contractOriginalCode').value = c.originalCode || '';
       document.getElementById('contractDate').value = c.contractDate || '';
       document.getElementById('contractExpiryDate').value = c.expiryDate || '';
       document.getElementById('contractValue').value = c.value ? digitsToThousands(String(Math.round(Number(c.value)))) : '';
@@ -13255,6 +13357,7 @@ function isPerpetualSoftware(softwareId) {
       const payload = {
         name, companyId: Number(companyId), deptName,
         counterparty: document.getElementById('contractCounterparty').value.trim(),
+        originalCode: document.getElementById('contractOriginalCode').value.trim(),
         contractDate: document.getElementById('contractDate').value || null,
         expiryDate: document.getElementById('contractExpiryDate').value || null,
         value: parseThousandsInput(document.getElementById('contractValue').value) || null,
@@ -13291,6 +13394,7 @@ function isPerpetualSoftware(softwareId) {
       document.getElementById('addendumDate').value = '';
       document.getElementById('addendumExpiryDate').value = '';
       document.getElementById('addendumNote').value = '';
+      document.getElementById('addendumOriginalCode').value = '';
       document.getElementById('addendumFilesMain').value = '';
       document.getElementById('addendumFilesProposal').value = '';
       resetRelatedDeptsState('addendum');
@@ -13321,6 +13425,7 @@ function isPerpetualSoftware(softwareId) {
       document.getElementById('addendumDate').value = a.addendumDate || '';
       document.getElementById('addendumExpiryDate').value = a.expiryDate || '';
       document.getElementById('addendumNote').value = a.note || '';
+      document.getElementById('addendumOriginalCode').value = a.originalCode || '';
       document.getElementById('addendumFilesMain').value = '';
       document.getElementById('addendumFilesProposal').value = '';
       prefillRelatedDeptsState('addendum', a.relatedDepts);
@@ -13336,7 +13441,7 @@ function isPerpetualSoftware(softwareId) {
       const contractId = Number(document.getElementById('addendumContractId').value);
       const replacesAddendumId = document.getElementById('addendumReplacesId').value || null;
       if (!name) return showToast('Vui lòng nhập tên phụ lục.', 'warning');
-      const payload = { name, contractId, replacesAddendumId, addendumDate: document.getElementById('addendumDate').value || null, expiryDate: document.getElementById('addendumExpiryDate').value || null, note: document.getElementById('addendumNote').value.trim(), relatedDepts: getRelatedDeptsForSave('addendum') };
+      const payload = { name, contractId, replacesAddendumId, addendumDate: document.getElementById('addendumDate').value || null, expiryDate: document.getElementById('addendumExpiryDate').value || null, note: document.getElementById('addendumNote').value.trim(), originalCode: document.getElementById('addendumOriginalCode').value.trim(), relatedDepts: getRelatedDeptsForSave('addendum') };
       try {
         if (editId) {
           const result = await apiFetch(`/api/contracts/addendums/${editId}`, { method: 'PUT', body: JSON.stringify(payload) });
@@ -13375,6 +13480,7 @@ function isPerpetualSoftware(softwareId) {
       document.getElementById('guaranteeReplacesWrap').classList.add('hidden');
       document.getElementById('guaranteeName').value = '';
       document.getElementById('guaranteeIssuer').value = '';
+      document.getElementById('guaranteeOriginalCode').value = '';
       document.getElementById('guaranteeValue').value = '';
       document.getElementById('guaranteeNote').value = '';
       document.getElementById('guaranteeFilesMain').value = '';
@@ -13427,6 +13533,7 @@ function isPerpetualSoftware(softwareId) {
       document.getElementById('guaranteeReplacesWrap').classList.add('hidden');
       document.getElementById('guaranteeName').value = g.name;
       document.getElementById('guaranteeIssuer').value = g.issuer || '';
+      document.getElementById('guaranteeOriginalCode').value = g.originalCode || '';
       document.getElementById('guaranteeValue').value = g.value ? digitsToThousands(String(Math.round(Number(g.value)))) : '';
       document.getElementById('guaranteeNote').value = g.note || '';
       document.getElementById('guaranteeFilesMain').value = '';
@@ -13459,6 +13566,7 @@ function isPerpetualSoftware(softwareId) {
         parentGuaranteeId: parentGuaranteeId ? Number(parentGuaranteeId) : null,
         replacesGuaranteeId: replacesGuaranteeId ? Number(replacesGuaranteeId) : null,
         issuer: document.getElementById('guaranteeIssuer').value.trim(),
+        originalCode: document.getElementById('guaranteeOriginalCode').value.trim(),
         value: parseThousandsInput(document.getElementById('guaranteeValue').value) || null,
         note: document.getElementById('guaranteeNote').value.trim(),
         hasTerm, effectiveDate, expiryDate: hasTerm ? expiryDate : null,
@@ -13948,6 +14056,7 @@ function isPerpetualSoftware(softwareId) {
             ['Công ty', companyNameById(c.companyId)],
             ['Phòng', c.deptName],
             c.counterparty ? ['Đối tác', c.counterparty] : null,
+            c.originalCode ? ['Mã hợp đồng gốc', c.originalCode] : null,
             c.contractDate ? ['Ngày ký', fmtDateVN(c.contractDate)] : null,
             c.expiryDate ? ['Ngày hết hạn', fmtDateVN(c.expiryDate)] : null,
             c.value ? ['Giá trị hợp đồng', formatMoney(c.value)] : null,
@@ -13968,6 +14077,7 @@ function isPerpetualSoftware(softwareId) {
           rows: [
             ['Gắn với', guaranteeParentRefLabel(g)],
             g.issuer ? ['Đơn vị phát hành', g.issuer] : null,
+            g.originalCode ? ['Mã bảo lãnh phát hành gốc', g.originalCode] : null,
             g.value ? ['Giá trị bảo lãnh', formatMoney(g.value)] : null,
             ['Thời hạn', termLabel],
             ['Trạng thái', contractStatusPlainLabel(g.status)],

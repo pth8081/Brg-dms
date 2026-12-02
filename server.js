@@ -9933,9 +9933,9 @@ async function nextContractCode(table, docTypePrefix, companyCode, deptAbbr) {
     return `${prefix}${String(maxSeq + 1).padStart(6, '0')}`;
 }
 
-function mapContract(c) { return { id: c.id, code: c.code, name: c.name, companyId: c.company_id, deptName: c.dept_name, counterparty: c.counterparty, contractDate: fmtDate(c.contract_date), expiryDate: fmtDate(c.expiry_date), value: c.value, note: c.note, status: c.status, createdBy: c.created_by, createdAt: c.created_at, approvedBy: c.approved_by, approvedAt: c.approved_at, rejectReason: c.reject_reason, terminatedBy: c.terminated_by, terminatedAt: c.terminated_at, terminateNote: c.terminate_note, relatedDepts: parseRelatedDepts(c.related_depts) }; }
-function mapAddendum(a) { return { id: a.id, code: a.code, contractId: a.contract_id, replacesAddendumId: a.replaces_addendum_id, name: a.name, addendumDate: fmtDate(a.addendum_date), expiryDate: fmtDate(a.expiry_date), note: a.note, status: a.status, createdBy: a.created_by, createdAt: a.created_at, approvedBy: a.approved_by, approvedAt: a.approved_at, rejectReason: a.reject_reason, relatedDepts: parseRelatedDepts(a.related_depts) }; }
-function mapGuarantee(g) { return { id: g.id, code: g.code, contractId: g.contract_id, addendumId: g.addendum_id, parentGuaranteeId: g.parent_guarantee_id, replacesGuaranteeId: g.replaces_guarantee_id, name: g.name, issuer: g.issuer, value: g.value, note: g.note, hasTerm: !!g.has_term, effectiveDate: fmtDate(g.effective_date), expiryDate: fmtDate(g.expiry_date), status: g.status, createdBy: g.created_by, createdAt: g.created_at, approvedBy: g.approved_by, approvedAt: g.approved_at, rejectReason: g.reject_reason, relatedDepts: parseRelatedDepts(g.related_depts) }; }
+function mapContract(c) { return { id: c.id, code: c.code, name: c.name, companyId: c.company_id, deptName: c.dept_name, counterparty: c.counterparty, originalCode: c.original_code, contractDate: fmtDate(c.contract_date), expiryDate: fmtDate(c.expiry_date), value: c.value, note: c.note, status: c.status, createdBy: c.created_by, createdAt: c.created_at, approvedBy: c.approved_by, approvedAt: c.approved_at, rejectReason: c.reject_reason, terminatedBy: c.terminated_by, terminatedAt: c.terminated_at, terminateNote: c.terminate_note, relatedDepts: parseRelatedDepts(c.related_depts) }; }
+function mapAddendum(a) { return { id: a.id, code: a.code, contractId: a.contract_id, replacesAddendumId: a.replaces_addendum_id, name: a.name, originalCode: a.original_code, addendumDate: fmtDate(a.addendum_date), expiryDate: fmtDate(a.expiry_date), note: a.note, status: a.status, createdBy: a.created_by, createdAt: a.created_at, approvedBy: a.approved_by, approvedAt: a.approved_at, rejectReason: a.reject_reason, relatedDepts: parseRelatedDepts(a.related_depts) }; }
+function mapGuarantee(g) { return { id: g.id, code: g.code, contractId: g.contract_id, addendumId: g.addendum_id, parentGuaranteeId: g.parent_guarantee_id, replacesGuaranteeId: g.replaces_guarantee_id, name: g.name, issuer: g.issuer, originalCode: g.original_code, value: g.value, note: g.note, hasTerm: !!g.has_term, effectiveDate: fmtDate(g.effective_date), expiryDate: fmtDate(g.expiry_date), status: g.status, createdBy: g.created_by, createdAt: g.created_at, approvedBy: g.approved_by, approvedAt: g.approved_at, rejectReason: g.reject_reason, relatedDepts: parseRelatedDepts(g.related_depts) }; }
 // Xác định tên Phòng "sở hữu" 1 bảo lãnh — suy ra từ Hợp đồng (trực tiếp
 // hoặc qua Phụ lục cha), dùng cho quyền "Phòng ban được xem" (contractDept
 // Viewer) vì Bảo lãnh không có cột dept_name riêng, phải kế thừa từ cha.
@@ -10004,6 +10004,8 @@ app.get('/api/contracts/bootstrap', requireAuth, requireContractViewOrAdmin, asy
         let [addendums] = await pool.query('SELECT * FROM ctr_addendums ORDER BY id DESC');
         let [guarantees] = await pool.query('SELECT * FROM ctr_guarantees ORDER BY id DESC');
         let [attachments] = await pool.query('SELECT * FROM ctr_attachments ORDER BY id DESC');
+        const [counterparties] = await pool.query('SELECT id, name, active FROM ctr_counterparties ORDER BY name');
+        const [issuers] = await pool.query('SELECT id, name, active FROM ctr_issuers ORDER BY name');
 
         // Quyền "xem toàn bộ" (contractManager/Creator/Approver/SelfApprove/
         // Viewer/Downloader/Printer/Admin) thấy nguyên danh sách như cũ. Người
@@ -10088,6 +10090,8 @@ app.get('/api/contracts/bootstrap', requireAuth, requireContractViewOrAdmin, asy
             addendums: addendums.map(a => attachLastEdit('ADDENDUM', mapAddendum(a), a.status)),
             guarantees: guarantees.map(g => attachLastEdit('GUARANTEE', mapGuarantee(g), g.status)),
             attachments: attachments.map(mapCtrAttachment),
+            counterparties: counterparties.map(c => ({ id: c.id, name: c.name, active: !!c.active })),
+            issuers: issuers.map(i => ({ id: i.id, name: i.name, active: !!i.active })),
             createScope: { companyIds: getContractCompanyScope(req.user.perms), deptNames: getContractDeptScope(req.user.perms) }
         });
     } catch (err) {
@@ -10096,12 +10100,63 @@ app.get('/api/contracts/bootstrap', requireAuth, requireContractViewOrAdmin, asy
     }
 });
 
+// --- Danh mục "Đối tác" (Hợp đồng) / "Đơn vị phát hành" (Bảo lãnh) — CHỈ
+// contractManager/Admin được thêm/sửa. Từ nay 2 trường counterparty/issuer
+// PHẢI khớp đúng 1 tên ACTIVE trong danh mục tương ứng (validateCatalogValue
+// bên dưới, gọi ở POST/PUT contract và guarantee) — không còn cho nhập tự do
+// nữa, tránh trùng tên do gõ khác nhau (VD "Vietcombank" vs "VCB"). Record cũ
+// đã lưu free-text trước đây vẫn giữ nguyên, không bị ép phải khớp lại.
+function registerContractCatalog(entityPath, table, entityLabel) {
+    app.post(`/api/contracts/${entityPath}`, requireAuth, requireContractManagerOrAdmin, async (req, res) => {
+        try {
+            const name = String((req.body && req.body.name) || '').trim();
+            if (!name) return res.status(400).json({ error: `Vui lòng nhập tên ${entityLabel}.` });
+            const now = new Date().toLocaleString('vi-VN');
+            const [result] = await pool.query(`INSERT INTO ${table} (name, active, created_by, created_at) VALUES (?, 1, ?, ?)`, [name, req.user.username, now]);
+            await writeAuditLog({ module: 'CONTRACT', actionType: `CREATE_${entityPath.toUpperCase()}`, status: 'SUCCESS', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: name, description: `Thêm ${entityLabel} [${name}] vào danh mục.` });
+            res.json({ success: true, id: result.insertId });
+        } catch (err) {
+            if (err.code === 'ER_DUP_ENTRY') return res.status(400).json({ error: `${entityLabel} này đã có trong danh mục.` });
+            console.error(`❌ Lỗi thêm ${entityLabel}:`, err.message);
+            res.status(500).json({ error: 'Đã xảy ra lỗi hệ thống, vui lòng thử lại sau.' });
+        }
+    });
+    app.put(`/api/contracts/${entityPath}/:id`, requireAuth, requireContractManagerOrAdmin, async (req, res) => {
+        try {
+            const [[rec]] = await pool.query(`SELECT * FROM ${table} WHERE id = ?`, [req.params.id]);
+            if (!rec) return res.status(404).json({ error: `Không tìm thấy ${entityLabel}.` });
+            const name = (req.body && req.body.name !== undefined) ? String(req.body.name).trim() : rec.name;
+            const active = (req.body && req.body.active !== undefined) ? !!req.body.active : !!rec.active;
+            if (!name) return res.status(400).json({ error: `Vui lòng nhập tên ${entityLabel}.` });
+            await pool.query(`UPDATE ${table} SET name = ?, active = ? WHERE id = ?`, [name, active ? 1 : 0, rec.id]);
+            await writeAuditLog({ module: 'CONTRACT', actionType: `EDIT_${entityPath.toUpperCase()}`, status: 'SUCCESS', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: name, description: `Sửa ${entityLabel} [${rec.name}]${rec.name !== name ? ` → [${name}]` : ''}${rec.active != active ? (active ? ', bật dùng lại' : ', ngừng dùng') : ''}.` });
+            res.json({ success: true });
+        } catch (err) {
+            if (err.code === 'ER_DUP_ENTRY') return res.status(400).json({ error: `${entityLabel} này đã có trong danh mục.` });
+            console.error(`❌ Lỗi sửa ${entityLabel}:`, err.message);
+            res.status(500).json({ error: 'Đã xảy ra lỗi hệ thống, vui lòng thử lại sau.' });
+        }
+    });
+}
+registerContractCatalog('counterparties', 'ctr_counterparties', 'Đối tác');
+registerContractCatalog('issuers', 'ctr_issuers', 'Đơn vị phát hành');
+// Kiểm tra value (nếu có nhập) khớp đúng 1 tên ACTIVE trong danh mục —
+// return null nếu hợp lệ/bỏ trống, ngược lại trả về message lỗi.
+async function validateCatalogValue(table, value, entityLabel) {
+    const v = String(value || '').trim();
+    if (!v) return null;
+    const [[row]] = await pool.query(`SELECT id FROM ${table} WHERE name = ? AND active = 1`, [v]);
+    if (!row) return `${entityLabel} không hợp lệ — vui lòng chọn từ danh mục có sẵn.`;
+    return null;
+}
+
 app.post('/api/contracts', requireAuth, requireContractCreateOrAdmin, async (req, res) => {
     try {
         const name = String((req.body && req.body.name) || '').trim();
         const companyId = Number(req.body && req.body.companyId);
         const deptName = String((req.body && req.body.deptName) || '').trim();
         const counterparty = String((req.body && req.body.counterparty) || '').trim();
+        const originalCode = String((req.body && req.body.originalCode) || '').trim();
         const contractDate = (req.body && req.body.contractDate) || null;
         const expiryDate = (req.body && req.body.expiryDate) || null;
         const value = (req.body && req.body.value !== undefined && req.body.value !== '') ? Number(req.body.value) : null;
@@ -10110,6 +10165,8 @@ app.post('/api/contracts', requireAuth, requireContractCreateOrAdmin, async (req
         if (!name) return res.status(400).json({ error: 'Vui lòng nhập tên hợp đồng.' });
         if (!companyId) return res.status(400).json({ error: 'Vui lòng chọn Công ty.' });
         if (!deptName) return res.status(400).json({ error: 'Vui lòng chọn Phòng.' });
+        const counterpartyErr = await validateCatalogValue('ctr_counterparties', counterparty, 'Đối tác');
+        if (counterpartyErr) return res.status(400).json({ error: counterpartyErr });
         if (!canCreateContractFor(req.user.perms, companyId, deptName)) {
             return res.status(403).json({ error: 'Bạn không có quyền tạo hợp đồng cho Công ty/Phòng đã chọn.' });
         }
@@ -10120,9 +10177,9 @@ app.post('/api/contracts', requireAuth, requireContractCreateOrAdmin, async (req
         const code = await nextContractCode('ctr_contracts', 'HD', company.code, dept.abbr);
         const now = new Date().toLocaleString('vi-VN');
         const [result] = await pool.query(
-            `INSERT INTO ctr_contracts (code, name, company_id, dept_name, counterparty, contract_date, expiry_date, value, note, related_depts, status, created_by, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)`,
-            [code, name, companyId, deptName, counterparty || null, contractDate, expiryDate, value, note || null, JSON.stringify(relatedDepts), req.user.username, now]
+            `INSERT INTO ctr_contracts (code, name, company_id, dept_name, counterparty, original_code, contract_date, expiry_date, value, note, related_depts, status, created_by, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)`,
+            [code, name, companyId, deptName, counterparty || null, originalCode || null, contractDate, expiryDate, value, note || null, JSON.stringify(relatedDepts), req.user.username, now]
         );
         await writeAuditLog({ module: 'CONTRACT', actionType: 'CREATE_CONTRACT', status: 'SUCCESS', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: code, description: `Tạo hợp đồng [${code}]: ${name}.` });
         res.json({ success: true, id: result.insertId, code });
@@ -10157,17 +10214,21 @@ app.put('/api/contracts/contracts/:id', requireAuth, requireContractCreateOrAdmi
         }
         const name = String((req.body && req.body.name) || '').trim();
         const counterparty = String((req.body && req.body.counterparty) || '').trim();
+        const originalCode = String((req.body && req.body.originalCode) || '').trim();
         const contractDate = (req.body && req.body.contractDate) || null;
         const expiryDate = (req.body && req.body.expiryDate) || null;
         const value = (req.body && req.body.value !== undefined && req.body.value !== '') ? Number(req.body.value) : null;
         const note = String((req.body && req.body.note) || '').trim();
         const relatedDepts = sanitizeRelatedDepts(req.body && req.body.relatedDepts);
         if (!name) return res.status(400).json({ error: 'Vui lòng nhập tên hợp đồng.' });
+        const counterpartyErr = await validateCatalogValue('ctr_counterparties', counterparty, 'Đối tác');
+        if (counterpartyErr) return res.status(400).json({ error: counterpartyErr });
 
-        const newValues = { name, counterparty: counterparty || null, contract_date: contractDate, expiry_date: expiryDate, value, note: note || null, related_depts: JSON.stringify(relatedDepts) };
+        const newValues = { name, counterparty: counterparty || null, original_code: originalCode || null, contract_date: contractDate, expiry_date: expiryDate, value, note: note || null, related_depts: JSON.stringify(relatedDepts) };
         const fieldDefs = [
             { key: 'name', label: 'Tên hợp đồng' },
             { key: 'counterparty', label: 'Đối tác' },
+            { key: 'original_code', label: 'Mã hợp đồng gốc' },
             { key: 'contract_date', label: 'Ngày ký', format: dateVN },
             { key: 'expiry_date', label: 'Ngày hết hạn', format: dateVN },
             { key: 'value', label: 'Giá trị', format: money },
@@ -10177,8 +10238,8 @@ app.put('/api/contracts/contracts/:id', requireAuth, requireContractCreateOrAdmi
         const changedCount = await recordContractChanges('CONTRACT', contract.id, contract, newValues, fieldDefs, req.user.username);
         const resetToPending = changedCount > 0 && contract.status !== 'PENDING';
         await pool.query(
-            `UPDATE ctr_contracts SET name = ?, counterparty = ?, contract_date = ?, expiry_date = ?, value = ?, note = ?, related_depts = ?${resetToPending ? ", status = 'PENDING', approved_by = NULL, approved_at = NULL, reject_reason = NULL" : ''} WHERE id = ?`,
-            [name, counterparty || null, contractDate, expiryDate, value, note || null, JSON.stringify(relatedDepts), contract.id]
+            `UPDATE ctr_contracts SET name = ?, counterparty = ?, original_code = ?, contract_date = ?, expiry_date = ?, value = ?, note = ?, related_depts = ?${resetToPending ? ", status = 'PENDING', approved_by = NULL, approved_at = NULL, reject_reason = NULL" : ''} WHERE id = ?`,
+            [name, counterparty || null, originalCode || null, contractDate, expiryDate, value, note || null, JSON.stringify(relatedDepts), contract.id]
         );
         await writeAuditLog({ module: 'CONTRACT', actionType: 'EDIT_CONTRACT', status: 'SUCCESS', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: contract.code, description: `Sửa hợp đồng [${contract.code}]${changedCount ? ` (${changedCount} trường thay đổi${resetToPending ? ', chuyển về Chờ duyệt' : ''})` : ' (không có thay đổi)'}.` });
         res.json({ success: true, changedCount, resetToPending });
@@ -10248,6 +10309,7 @@ app.post('/api/contracts/addendums', requireAuth, requireContractCreateOrAdmin, 
         const addendumDate = (req.body && req.body.addendumDate) || null;
         const expiryDate = (req.body && req.body.expiryDate) || null;
         const note = String((req.body && req.body.note) || '').trim();
+        const originalCode = String((req.body && req.body.originalCode) || '').trim();
         const relatedDepts = sanitizeRelatedDepts(req.body && req.body.relatedDepts);
         if (!name) return res.status(400).json({ error: 'Vui lòng nhập tên phụ lục.' });
         if (!contractId) return res.status(400).json({ error: 'Vui lòng chọn Hợp đồng liên quan.' });
@@ -10270,8 +10332,8 @@ app.post('/api/contracts/addendums', requireAuth, requireContractCreateOrAdmin, 
         const code = await nextContractCode('ctr_addendums', 'PLHD', company.code, dept.abbr);
         const now = new Date().toLocaleString('vi-VN');
         const [result] = await pool.query(
-            `INSERT INTO ctr_addendums (code, contract_id, replaces_addendum_id, name, addendum_date, expiry_date, note, related_depts, status, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)`,
-            [code, contractId, replacesAddendumId || null, name, addendumDate, expiryDate, note || null, JSON.stringify(relatedDepts), req.user.username, now]
+            `INSERT INTO ctr_addendums (code, contract_id, replaces_addendum_id, name, addendum_date, expiry_date, note, original_code, related_depts, status, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)`,
+            [code, contractId, replacesAddendumId || null, name, addendumDate, expiryDate, note || null, originalCode || null, JSON.stringify(relatedDepts), req.user.username, now]
         );
         await writeAuditLog({ module: 'CONTRACT', actionType: 'CREATE_ADDENDUM', status: 'SUCCESS', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: code, description: `Tạo phụ lục [${code}] cho hợp đồng [${contract.code}]: ${name}${replacedAddendum ? `, thay thế [${replacedAddendum.code}]` : ''}.` });
         res.json({ success: true, id: result.insertId, code });
@@ -10296,22 +10358,24 @@ app.put('/api/contracts/addendums/:id', requireAuth, requireContractCreateOrAdmi
         const addendumDate = (req.body && req.body.addendumDate) || null;
         const expiryDate = (req.body && req.body.expiryDate) || null;
         const note = String((req.body && req.body.note) || '').trim();
+        const originalCode = String((req.body && req.body.originalCode) || '').trim();
         const relatedDepts = sanitizeRelatedDepts(req.body && req.body.relatedDepts);
         if (!name) return res.status(400).json({ error: 'Vui lòng nhập tên phụ lục.' });
 
-        const newValues = { name, addendum_date: addendumDate, expiry_date: expiryDate, note: note || null, related_depts: JSON.stringify(relatedDepts) };
+        const newValues = { name, addendum_date: addendumDate, expiry_date: expiryDate, note: note || null, original_code: originalCode || null, related_depts: JSON.stringify(relatedDepts) };
         const fieldDefs = [
             { key: 'name', label: 'Tên phụ lục' },
             { key: 'addendum_date', label: 'Ngày ký', format: dateVN },
             { key: 'expiry_date', label: 'Ngày hết hạn', format: dateVN },
             { key: 'note', label: 'Ghi chú' },
+            { key: 'original_code', label: 'Mã phụ lục hợp đồng gốc' },
             { key: 'related_depts', label: 'Đơn vị liên quan' }
         ];
         const changedCount = await recordContractChanges('ADDENDUM', addendum.id, addendum, newValues, fieldDefs, req.user.username);
         const resetToPending = changedCount > 0 && addendum.status !== 'PENDING';
         await pool.query(
-            `UPDATE ctr_addendums SET name = ?, addendum_date = ?, expiry_date = ?, note = ?, related_depts = ?${resetToPending ? ", status = 'PENDING', approved_by = NULL, approved_at = NULL, reject_reason = NULL" : ''} WHERE id = ?`,
-            [name, addendumDate, expiryDate, note || null, JSON.stringify(relatedDepts), addendum.id]
+            `UPDATE ctr_addendums SET name = ?, addendum_date = ?, expiry_date = ?, note = ?, original_code = ?, related_depts = ?${resetToPending ? ", status = 'PENDING', approved_by = NULL, approved_at = NULL, reject_reason = NULL" : ''} WHERE id = ?`,
+            [name, addendumDate, expiryDate, note || null, originalCode || null, JSON.stringify(relatedDepts), addendum.id]
         );
         await writeAuditLog({ module: 'CONTRACT', actionType: 'EDIT_ADDENDUM', status: 'SUCCESS', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: addendum.code, description: `Sửa phụ lục [${addendum.code}]${changedCount ? ` (${changedCount} trường thay đổi${resetToPending ? ', chuyển về Chờ duyệt' : ''})` : ' (không có thay đổi)'}.` });
         res.json({ success: true, changedCount, resetToPending });
@@ -10385,6 +10449,7 @@ app.post('/api/contracts/guarantees', requireAuth, requireContractCreateOrAdmin,
         const parentGuaranteeId = (req.body && req.body.parentGuaranteeId) ? Number(req.body.parentGuaranteeId) : null;
         const replacesGuaranteeId = (req.body && req.body.replacesGuaranteeId) ? Number(req.body.replacesGuaranteeId) : null;
         const issuer = String((req.body && req.body.issuer) || '').trim();
+        const originalCode = String((req.body && req.body.originalCode) || '').trim();
         const value = (req.body && req.body.value !== undefined && req.body.value !== '') ? Number(req.body.value) : null;
         const note = String((req.body && req.body.note) || '').trim();
         const hasTerm = !!(req.body && req.body.hasTerm);
@@ -10397,6 +10462,8 @@ app.post('/api/contracts/guarantees', requireAuth, requireContractCreateOrAdmin,
         if (!name) return res.status(400).json({ error: 'Vui lòng nhập tên bảo lãnh.' });
         if (!effectiveDate) return res.status(400).json({ error: 'Vui lòng nhập Ngày hiệu lực.' });
         if (hasTerm && !expiryDate) return res.status(400).json({ error: 'Bảo lãnh có thời hạn phải nhập Ngày hết hạn.' });
+        const issuerErr = await validateCatalogValue('ctr_issuers', issuer, 'Đơn vị phát hành');
+        if (issuerErr) return res.status(400).json({ error: issuerErr });
 
         let parentGuarantee = null;
         if (parentGuaranteeId) {
@@ -10442,9 +10509,9 @@ app.post('/api/contracts/guarantees', requireAuth, requireContractCreateOrAdmin,
         const code = await nextContractCode('ctr_guarantees', 'BLPH', company.code, dept.abbr);
         const now = new Date().toLocaleString('vi-VN');
         const [result] = await pool.query(
-            `INSERT INTO ctr_guarantees (code, contract_id, addendum_id, parent_guarantee_id, replaces_guarantee_id, name, issuer, value, note, has_term, effective_date, expiry_date, related_depts, status, created_by, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)`,
-            [code, contractId || null, addendumId || null, parentGuaranteeId || null, replacesGuaranteeId || null, name, issuer || null, value, note || null, hasTerm ? 1 : 0, effectiveDate, expiryDate, JSON.stringify(relatedDepts), req.user.username, now]
+            `INSERT INTO ctr_guarantees (code, contract_id, addendum_id, parent_guarantee_id, replaces_guarantee_id, name, issuer, original_code, value, note, has_term, effective_date, expiry_date, related_depts, status, created_by, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?)`,
+            [code, contractId || null, addendumId || null, parentGuaranteeId || null, replacesGuaranteeId || null, name, issuer || null, originalCode || null, value, note || null, hasTerm ? 1 : 0, effectiveDate, expiryDate, JSON.stringify(relatedDepts), req.user.username, now]
         );
         await writeAuditLog({ module: 'CONTRACT', actionType: 'CREATE_GUARANTEE', status: 'SUCCESS', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: code, description: `Tạo bảo lãnh phát hành [${code}]: ${name}${parentGuarantee ? ` (bảo lãnh con của ${parentGuarantee.code})` : ''}${replacedGuarantee ? `, thay thế [${replacedGuarantee.code}]` : ''}.` });
         res.json({ success: true, id: result.insertId, code });
@@ -10480,6 +10547,7 @@ app.put('/api/contracts/guarantees/:id', requireAuth, requireContractCreateOrAdm
 
         const name = String((req.body && req.body.name) || '').trim();
         const issuer = String((req.body && req.body.issuer) || '').trim();
+        const originalCode = String((req.body && req.body.originalCode) || '').trim();
         const value = (req.body && req.body.value !== undefined && req.body.value !== '') ? Number(req.body.value) : null;
         const note = String((req.body && req.body.note) || '').trim();
         const hasTerm = !!(req.body && req.body.hasTerm);
@@ -10489,11 +10557,14 @@ app.put('/api/contracts/guarantees/:id', requireAuth, requireContractCreateOrAdm
         if (!name) return res.status(400).json({ error: 'Vui lòng nhập tên bảo lãnh.' });
         if (!effectiveDate) return res.status(400).json({ error: 'Vui lòng nhập Ngày hiệu lực.' });
         if (hasTerm && !expiryDate) return res.status(400).json({ error: 'Bảo lãnh có thời hạn phải nhập Ngày hết hạn.' });
+        const issuerErr = await validateCatalogValue('ctr_issuers', issuer, 'Đơn vị phát hành');
+        if (issuerErr) return res.status(400).json({ error: issuerErr });
 
-        const newValues = { name, issuer: issuer || null, value, note: note || null, has_term: hasTerm ? 1 : 0, effective_date: effectiveDate, expiry_date: expiryDate, related_depts: JSON.stringify(relatedDepts) };
+        const newValues = { name, issuer: issuer || null, original_code: originalCode || null, value, note: note || null, has_term: hasTerm ? 1 : 0, effective_date: effectiveDate, expiry_date: expiryDate, related_depts: JSON.stringify(relatedDepts) };
         const fieldDefs = [
             { key: 'name', label: 'Tên bảo lãnh' },
             { key: 'issuer', label: 'Đơn vị phát hành' },
+            { key: 'original_code', label: 'Mã bảo lãnh phát hành gốc' },
             { key: 'value', label: 'Giá trị', format: money },
             { key: 'has_term', label: 'Loại thời hạn', format: v => (v === 1 || v === true) ? 'Có thời hạn' : 'Không thời hạn' },
             { key: 'effective_date', label: 'Ngày hiệu lực', format: dateVN },
@@ -10504,8 +10575,8 @@ app.put('/api/contracts/guarantees/:id', requireAuth, requireContractCreateOrAdm
         const changedCount = await recordContractChanges('GUARANTEE', g.id, g, newValues, fieldDefs, req.user.username);
         const resetToPending = changedCount > 0 && g.status !== 'PENDING';
         await pool.query(
-            `UPDATE ctr_guarantees SET name = ?, issuer = ?, value = ?, note = ?, has_term = ?, effective_date = ?, expiry_date = ?, related_depts = ?${resetToPending ? ", status = 'PENDING', approved_by = NULL, approved_at = NULL, reject_reason = NULL" : ''} WHERE id = ?`,
-            [name, issuer || null, value, note || null, hasTerm ? 1 : 0, effectiveDate, expiryDate, JSON.stringify(relatedDepts), g.id]
+            `UPDATE ctr_guarantees SET name = ?, issuer = ?, original_code = ?, value = ?, note = ?, has_term = ?, effective_date = ?, expiry_date = ?, related_depts = ?${resetToPending ? ", status = 'PENDING', approved_by = NULL, approved_at = NULL, reject_reason = NULL" : ''} WHERE id = ?`,
+            [name, issuer || null, originalCode || null, value, note || null, hasTerm ? 1 : 0, effectiveDate, expiryDate, JSON.stringify(relatedDepts), g.id]
         );
         await writeAuditLog({ module: 'CONTRACT', actionType: 'EDIT_GUARANTEE', status: 'SUCCESS', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: g.code, description: `Sửa bảo lãnh phát hành [${g.code}]${changedCount ? ` (${changedCount} trường thay đổi${resetToPending ? ', chuyển về Chờ duyệt' : ''})` : ' (không có thay đổi)'}.` });
         res.json({ success: true, changedCount, resetToPending });

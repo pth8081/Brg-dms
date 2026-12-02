@@ -1171,6 +1171,34 @@ CALL create_index_if_not_exists('ctr_guarantees', 'idx_ctr_guarantees_replaces',
 CALL create_index_if_not_exists('ctr_guarantees', 'idx_ctr_guarantees_status', 'status');
 CALL add_column_if_not_exists('ctr_guarantees', 'related_depts', 'VARCHAR(2000) NULL DEFAULT NULL');
 
+-- "Mã gốc" — mã tham chiếu hồ sơ giấy/bên ngoài (VD số hợp đồng do đối tác tự
+-- đánh số), KHÁC mã DMS tự sinh (HD-xxx/PLHD-xxx/BLPH-xxx) — nhập tay tự do,
+-- chỉ để tra cứu/tìm kiếm, không có ý nghĩa nghiệp vụ nào khác.
+CALL add_column_if_not_exists('ctr_contracts', 'original_code', 'VARCHAR(255) NULL DEFAULT NULL');
+CALL add_column_if_not_exists('ctr_addendums', 'original_code', 'VARCHAR(255) NULL DEFAULT NULL');
+CALL add_column_if_not_exists('ctr_guarantees', 'original_code', 'VARCHAR(255) NULL DEFAULT NULL');
+
+-- Danh mục "Đối tác" (ctr_contracts.counterparty) và "Đơn vị phát hành"
+-- (ctr_guarantees.issuer) — từ nay 2 trường này PHẢI chọn đúng tên có sẵn
+-- trong danh mục tương ứng (server validate ở POST/PUT), không còn cho nhập
+-- tự do nữa, tránh trùng tên do gõ khác nhau (VD "Vietcombank" vs "VCB").
+-- active=0 ẩn khỏi danh sách chọn mới nhưng vẫn giữ nguyên dữ liệu các hồ sơ
+-- cũ đã dùng tên đó.
+CREATE TABLE IF NOT EXISTS ctr_counterparties (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(500) UNIQUE NOT NULL,
+    active TINYINT(1) NOT NULL DEFAULT 1,
+    created_by VARCHAR(100) NOT NULL,
+    created_at VARCHAR(100) NOT NULL
+);
+CREATE TABLE IF NOT EXISTS ctr_issuers (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    name VARCHAR(500) UNIQUE NOT NULL,
+    active TINYINT(1) NOT NULL DEFAULT 1,
+    created_by VARCHAR(100) NOT NULL,
+    created_at VARCHAR(100) NOT NULL
+);
+
 -- Trạng thái EXPIRED ("Hết hạn") — KHÔNG phải cột ENUM riêng, chỉ là 1 giá
 -- trị string tự nhiên trong cột status (vốn đã VARCHAR(20) tự do) của cả 3
 -- bảng trên. Job chạy nền mỗi giờ (xem maybeRunScheduledContractExpiryCheck
