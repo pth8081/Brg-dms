@@ -1132,6 +1132,8 @@
       document.getElementById('btnItAssetsTab').classList.toggle('hidden', !canViewItAssets);
       document.getElementById('btnBudget2Tab').classList.toggle('hidden', !canViewBudget2);
       document.getElementById('btnContractTab').classList.toggle('hidden', !canViewContractModule(user.perms));
+      const btnCtrRelatedUnits = document.getElementById('btnContractSubRelatedUnits');
+      if (btnCtrRelatedUnits) btnCtrRelatedUnits.classList.toggle('hidden', !user.perms.admin);
       document.getElementById('btnDocTab').classList.remove('hidden');
       document.getElementById('btnHomeTab').classList.remove('hidden');
 
@@ -12590,14 +12592,17 @@ function isPerpetualSoftware(softwareId) {
       document.getElementById('contractSubGuarantees').classList.toggle('hidden', name !== 'guarantees');
       document.getElementById('contractSubReports').classList.toggle('hidden', name !== 'reports');
       document.getElementById('contractSubCatalog').classList.toggle('hidden', name !== 'catalog');
+      document.getElementById('contractSubRelatedUnits').classList.toggle('hidden', name !== 'relatedunits');
       document.getElementById('btnContractSubContracts').classList.toggle('active', name === 'contracts');
       document.getElementById('btnContractSubGuarantees').classList.toggle('active', name === 'guarantees');
       document.getElementById('btnContractSubReports').classList.toggle('active', name === 'reports');
       document.getElementById('btnContractSubCatalog').classList.toggle('active', name === 'catalog');
+      document.getElementById('btnContractSubRelatedUnits').classList.toggle('active', name === 'relatedunits');
       if (name === 'contracts') renderContractList();
       if (name === 'guarantees') renderGuaranteeFlatList();
       if (name === 'reports') renderContractReports();
       if (name === 'catalog') renderCtrCatalogLists();
+      if (name === 'relatedunits') renderRelUnitTab();
     }
 
     // --- Danh mục "Đối tác" (Hợp đồng) / "Đơn vị phát hành" (Bảo lãnh) — từ
@@ -12663,6 +12668,227 @@ function isPerpetualSoftware(softwareId) {
         await reloadContractData();
         renderCtrCatalogLists();
       } catch (err) { showToast(err.message, 'danger'); }
+    }
+
+    // --- Tab "🔗 Đơn vị liên quan" (CHỈ Admin — sửa quyền user bắt buộc cần
+    // Admin toàn hệ thống, xem ADMIN_ONLY_TABLES ở server.js). Trước đây việc
+    // xem qua "Đơn vị liên quan" CHỈ tính theo đúng Phòng ban THẬT của người
+    // xem (perms.contractRelatedUnitViewer + user.dept khớp related_depts
+    // trên hồ sơ) — người nghỉ việc muốn "thay thế" bằng người khác CÙNG
+    // phòng ban thật thì tự động có ngay, nhưng "thêm người ở phòng ban khác
+    // cùng xem" thì không làm được mà không đụng Phòng ban thật của họ (ảnh
+    // hưởng quyền module khác dùng chung field đó). Tab này quản lý 1 danh
+    // sách Phòng ĐƯỢC GÁN THÊM riêng cho từng user
+    // (perms.contractRelatedUnitExtraDepts), CỘNG DỒN (OR) với Phòng ban
+    // thật — xem relatedDeptsIncludeUser/userRelatedUnitDeptNames ở
+    // server.js, áp dụng đúng y hệt logic ở đây. Ghi qua đúng cơ chế
+    // /api/sync/users sẵn có (gửi nguyên mảng DB.users), không thêm route
+    // mới — vì vậy CHỈ Admin gọi được (ADMIN_ONLY_TABLES chặn contractManager).
+    function userRelatedUnitDeptNames(u) {
+      const extra = Array.isArray(u.perms && u.perms.contractRelatedUnitExtraDepts) ? u.perms.contractRelatedUnitExtraDepts : [];
+      return [u.dept, ...extra.map(e => e.deptName)].filter(Boolean);
+    }
+    let relUnitSelectedUserId = null;
+    function renderRelUnitTab() {
+      document.getElementById('relUnitUserSearch').value = '';
+      document.getElementById('relUnitUserSuggestions').innerHTML = '';
+      relUnitSelectedUserId = null;
+      document.getElementById('relUnitUserPanel').innerHTML = '';
+      renderRelUnitGroupList();
+    }
+    function onRelUnitUserSearchInput() {
+      const search = document.getElementById('relUnitUserSearch').value.trim().toLowerCase();
+      const box = document.getElementById('relUnitUserSuggestions');
+      if (!search) { box.innerHTML = ''; return; }
+      const matches = DB.users.filter(u => `${u.username} ${u.name}`.toLowerCase().includes(search)).slice(0, 8);
+      box.innerHTML = matches.length ? `<div class="border rounded mt-1 bg-white shadow-sm">${matches.map(u => `
+        <div ${dc('selectRelUnitUser', u.id)} class="px-2 py-1.5 text-xs hover:bg-gray-50 cursor-pointer flex gap-2">
+          <span class="font-mono font-bold text-blue-900">${escapeHtml(u.username)}</span><span>${escapeHtml(u.name)}</span><span class="text-gray-400">${escapeHtml(u.dept || '')}</span>
+        </div>`).join('')}</div>` : '<div class="text-xs text-gray-400 italic mt-1">Không tìm thấy.</div>';
+    }
+    function selectRelUnitUser(id) {
+      relUnitSelectedUserId = Number(id);
+      document.getElementById('relUnitUserSuggestions').innerHTML = '';
+      const u = DB.users.find(x => x.id === relUnitSelectedUserId);
+      if (u) document.getElementById('relUnitUserSearch').value = `${u.username} — ${u.name}`;
+      resetRelatedDeptsState('relUnitGrant');
+      renderRelUnitUserPanel();
+    }
+    function renderRelUnitUserPanel() {
+      const panel = document.getElementById('relUnitUserPanel');
+      const u = DB.users.find(x => x.id === relUnitSelectedUserId);
+      if (!u) { panel.innerHTML = ''; return; }
+      const extra = Array.isArray(u.perms && u.perms.contractRelatedUnitExtraDepts) ? u.perms.contractRelatedUnitExtraDepts : [];
+      const names = userRelatedUnitDeptNames(u);
+      const groups = allRelatedUnitGroups();
+      const rows = names.map(deptName => {
+        const isReal = u.dept === deptName;
+        const extraEntry = extra.find(e => e.deptName === deptName);
+        const dept = ContractDB.depts.find(d => d.name === deptName);
+        const companyId = extraEntry ? extraEntry.companyId : (dept ? dept.companyId : null);
+        const recCount = (groups.find(g => g.deptName === deptName) || { records: [] }).records.length;
+        return `<div class="flex justify-between items-center border-b py-1.5 text-xs">
+          <span>${escapeHtml(deptName)}${companyId ? ` <span class="text-gray-400">(${escapeHtml(companyNameById(companyId))})</span>` : ''} <span class="text-[10px] font-bold ${isReal ? 'text-gray-500 bg-gray-100' : 'text-amber-700 bg-amber-100'} px-2 py-0.5 rounded-full ml-1">${isReal ? 'theo Phòng ban thật' : 'gán thêm riêng'}</span> <span class="text-gray-400">· ${recCount} hồ sơ</span></span>
+          ${!isReal ? `<button ${dc('removeRelUnitExtraDept', u.id, companyId || '', deptName)} class="text-red-500 hover:underline">✕ Gỡ</button>` : ''}
+        </div>`;
+      }).join('');
+      panel.innerHTML = `
+        <div class="border-t pt-3 mt-1">
+          <div class="font-bold text-sm mb-2">${escapeHtml(u.name)} <span class="text-gray-400 font-normal text-xs">— ${escapeHtml(u.dept || 'Chưa gán Phòng')}</span></div>
+          ${!u.perms || !u.perms.contractRelatedUnitViewer ? `<div class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1 mb-2">⚠️ Người này CHƯA bật quyền "Đơn vị liên quan được xem" — dù gán thêm Phòng ở đây vẫn không xem được gì cho tới khi bật quyền đó (Sửa người dùng).</div>` : ''}
+          ${names.length ? rows : '<div class="text-xs text-gray-400 italic py-1">Chưa xem được Đơn vị liên quan nào.</div>'}
+          <div class="mt-2">
+            <div id="relUnitGrantRelatedDeptsBox" class="related-dept-box"></div>
+            <div class="related-dept-add-btn" data-evt-click="addRelatedDeptRow" data-args='["relUnitGrant"]'>+ Thêm đơn vị liên quan</div>
+            <button data-evt-click="confirmRelUnitGrantForUser" data-args='[]' class="btn-primary px-3 py-1.5 rounded text-xs font-semibold mt-2">Xác nhận gán thêm</button>
+          </div>
+        </div>`;
+      renderRelatedDeptsBox('relUnitGrant');
+    }
+    // Lưu patch quyền cho 1 user, qua đúng cơ chế /api/sync/users (gửi
+    // NGUYÊN mảng DB.users, chỉ Admin gọi được) — không đụng field khác.
+    async function saveUserPermsPatch(userId, permsPatch) {
+      const prevUsers = DB.users;
+      DB.users = DB.users.map(u => u.id === userId ? { ...u, perms: { ...u.perms, ...permsPatch } } : u);
+      const ok = await syncStorage('users');
+      if (!ok) { DB.users = prevUsers; return false; }
+      logSystemAction('USER_MGM', 'EDIT_RELATED_UNIT', `Sửa "Đơn vị liên quan được gán thêm" cho user id=${userId}`, 'SUCCESS');
+      return true;
+    }
+    async function confirmRelUnitGrantForUser() {
+      const rows = getRelatedDeptsForSave('relUnitGrant');
+      if (!rows.length) return showToast('Chưa chọn đơn vị liên quan nào.', 'warning');
+      const u = DB.users.find(x => x.id === relUnitSelectedUserId);
+      if (!u) return;
+      const existing = Array.isArray(u.perms && u.perms.contractRelatedUnitExtraDepts) ? u.perms.contractRelatedUnitExtraDepts : [];
+      const merged = [...existing];
+      rows.forEach(r => { if (!merged.some(e => e.deptName === r.deptName)) merged.push(r); });
+      const ok = await saveUserPermsPatch(u.id, { contractRelatedUnitExtraDepts: merged, contractRelatedUnitViewer: true });
+      if (!ok) return;
+      showToast('Đã gán thêm Đơn vị liên quan.', 'success');
+      selectRelUnitUser(u.id);
+      renderRelUnitGroupList();
+    }
+    async function removeRelUnitExtraDept(userId, companyId, deptName) {
+      userId = Number(userId);
+      const u = DB.users.find(x => x.id === userId);
+      if (!u) return;
+      const existing = Array.isArray(u.perms && u.perms.contractRelatedUnitExtraDepts) ? u.perms.contractRelatedUnitExtraDepts : [];
+      const next = existing.filter(e => e.deptName !== deptName);
+      const ok = await saveUserPermsPatch(u.id, { contractRelatedUnitExtraDepts: next });
+      if (!ok) return;
+      showToast('Đã gỡ.', 'success');
+      if (relUnitSelectedUserId === userId) selectRelUnitUser(userId);
+      renderRelUnitGroupList();
+    }
+    // Tổng hợp mọi Phòng từng được gắn "Đơn vị liên quan" trên bất kỳ Hợp
+    // đồng/Phụ lục/Bảo lãnh nào — mỗi Phòng là 1 "nhóm" để quản lý thành viên.
+    function allRelatedUnitGroups() {
+      const map = new Map();
+      const addFrom = (arr, type) => arr.forEach(rec => (rec.relatedDepts || []).forEach(rd => {
+        const key = `${rd.companyId}|||${rd.deptName}`;
+        if (!map.has(key)) map.set(key, { companyId: rd.companyId, deptName: rd.deptName, records: [] });
+        map.get(key).records.push({ type, rec });
+      }));
+      addFrom(ContractDB.contracts, 'CONTRACT');
+      addFrom(ContractDB.addendums, 'ADDENDUM');
+      addFrom(ContractDB.guarantees, 'GUARANTEE');
+      return Array.from(map.values());
+    }
+    const relUnitGroupExpandedKeys = new Set();
+    function toggleRelUnitGroupExpand(key) {
+      if (relUnitGroupExpandedKeys.has(key)) relUnitGroupExpandedKeys.delete(key); else relUnitGroupExpandedKeys.add(key);
+      renderRelUnitGroupList();
+    }
+    const CTR_RECORD_TYPE_LABEL = { CONTRACT: 'Hợp đồng', ADDENDUM: 'Phụ lục', GUARANTEE: 'Bảo lãnh' };
+    function renderRelUnitGroupList() {
+      const container = document.getElementById('relUnitGroupList');
+      const groups = allRelatedUnitGroups();
+      if (!groups.length) { container.innerHTML = '<div class="text-xs text-gray-400 italic py-2">Chưa có Hợp đồng/Phụ lục/Bảo lãnh nào gắn "Đơn vị liên quan".</div>'; return; }
+      container.innerHTML = groups.map(g => {
+        const key = `${g.companyId}|||${g.deptName}`;
+        const expanded = relUnitGroupExpandedKeys.has(key);
+        const members = DB.users.filter(u => u.perms && u.perms.contractRelatedUnitViewer && userRelatedUnitDeptNames(u).includes(g.deptName));
+        return `
+        <div class="border rounded-lg p-3 mb-2">
+          <div class="flex justify-between items-center flex-wrap gap-1">
+            <div>
+              <span class="font-bold text-sm">${escapeHtml(g.deptName)}</span>
+              <span class="text-gray-400 text-xs">— ${escapeHtml(companyNameById(g.companyId))}</span>
+            </div>
+            <div class="flex gap-1.5 items-center">
+              <span class="text-[10px] font-bold text-indigo-700 bg-indigo-100 px-2 py-0.5 rounded-full whitespace-nowrap">${g.records.length} hồ sơ</span>
+              <span class="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full whitespace-nowrap">${members.length} người xem được</span>
+              <button ${dc('toggleRelUnitGroupExpand', key)} class="text-blue-600 text-xs hover:underline">${expanded ? '▾ Thu gọn' : '▸ Mở rộng'}</button>
+            </div>
+          </div>
+          ${expanded ? `
+            <div class="mt-2 pt-2 border-t">
+              <div class="text-xs font-semibold text-gray-600 mb-1">Người dùng xem được (${members.length})</div>
+              ${members.length ? members.map(u => `
+                <div class="flex justify-between items-center border-b py-1 text-xs">
+                  <span>${escapeHtml(u.name)} <span class="text-gray-400">(${escapeHtml(u.username)})</span> <span class="text-[10px] font-bold ${u.dept === g.deptName ? 'text-gray-500 bg-gray-100' : 'text-amber-700 bg-amber-100'} px-2 py-0.5 rounded-full ml-1">${u.dept === g.deptName ? 'theo Phòng ban thật' : 'gán thêm riêng'}</span></span>
+                  ${u.dept !== g.deptName ? `<button ${dc('removeRelUnitExtraDept', u.id, g.companyId, g.deptName)} class="text-red-500 hover:underline">✕ Gỡ</button>` : ''}
+                </div>`).join('') : '<div class="text-xs text-gray-400 italic">Chưa có ai xem được.</div>'}
+              <button ${dc('openRelUnitAssignUsersModal', g.companyId, g.deptName)} class="text-xs font-semibold text-blue-600 hover:underline mt-2">+ Thêm người dùng</button>
+              <div class="text-xs font-semibold text-gray-600 mt-3 mb-1">Hồ sơ liên quan (${g.records.length})</div>
+              <div class="max-h-40 overflow-y-auto space-y-1">
+                ${g.records.map(({ type, rec }) => `<div class="text-[11px] text-gray-600">[${CTR_RECORD_TYPE_LABEL[type]}] ${escapeHtml(rec.code)} — ${escapeHtml(rec.name)}</div>`).join('')}
+              </div>
+            </div>` : ''}
+        </div>`;
+      }).join('');
+    }
+    let relUnitAssignSelectedIds = new Set();
+    function openRelUnitAssignUsersModal(companyId, deptName) {
+      document.getElementById('relUnitAssignCompanyId').value = companyId;
+      document.getElementById('relUnitAssignDeptName').value = deptName;
+      document.getElementById('relUnitAssignModalTitle').textContent = `+ Thêm người dùng xem "${deptName}"`;
+      document.getElementById('relUnitAssignUserSearch').value = '';
+      relUnitAssignSelectedIds = new Set();
+      renderRelUnitAssignUserList();
+      document.getElementById('relUnitAssignUsersModal').classList.remove('hidden');
+    }
+    function closeRelUnitAssignUsersModal() { document.getElementById('relUnitAssignUsersModal').classList.add('hidden'); }
+    function onRelUnitAssignSearchInput() { renderRelUnitAssignUserList(); }
+    function renderRelUnitAssignUserList() {
+      const deptName = document.getElementById('relUnitAssignDeptName').value;
+      const search = document.getElementById('relUnitAssignUserSearch').value.trim().toLowerCase();
+      let users = DB.users.filter(u => !userRelatedUnitDeptNames(u).includes(deptName));
+      if (search) users = users.filter(u => `${u.username} ${u.name}`.toLowerCase().includes(search));
+      const list = document.getElementById('relUnitAssignUserList');
+      list.innerHTML = users.length ? users.map(u => `
+        <label class="flex items-center gap-2 px-2 py-1.5 border-b hover:bg-gray-50 cursor-pointer text-xs">
+          <input type="checkbox" ${dchg('toggleRelUnitAssignUserSelect', u.id, LIVE_CHECKED)} ${relUnitAssignSelectedIds.has(u.id) ? 'checked' : ''}>
+          <span class="font-mono font-bold text-blue-900">${escapeHtml(u.username)}</span>
+          <span class="font-semibold">${escapeHtml(u.name)}</span>
+          <span class="text-gray-400">${escapeHtml(u.dept || '')}</span>
+        </label>`).join('') : '<p class="text-xs text-gray-400 italic text-center p-3">Không tìm thấy người dùng nào.</p>';
+    }
+    function toggleRelUnitAssignUserSelect(id, checked) {
+      id = Number(id);
+      if (checked) relUnitAssignSelectedIds.add(id); else relUnitAssignSelectedIds.delete(id);
+      document.getElementById('relUnitAssignSelectedCount').textContent = `Đã chọn: ${relUnitAssignSelectedIds.size} người`;
+    }
+    async function confirmRelUnitAssignUsers() {
+      if (relUnitAssignSelectedIds.size === 0) return showToast('Chưa chọn người dùng nào.', 'warning');
+      const companyId = Number(document.getElementById('relUnitAssignCompanyId').value);
+      const deptName = document.getElementById('relUnitAssignDeptName').value;
+      const prevUsers = DB.users;
+      DB.users = DB.users.map(u => {
+        if (!relUnitAssignSelectedIds.has(u.id)) return u;
+        const existing = Array.isArray(u.perms && u.perms.contractRelatedUnitExtraDepts) ? u.perms.contractRelatedUnitExtraDepts : [];
+        const merged = existing.some(e => e.deptName === deptName) ? existing : [...existing, { companyId, deptName }];
+        return { ...u, perms: { ...u.perms, contractRelatedUnitExtraDepts: merged, contractRelatedUnitViewer: true } };
+      });
+      const ok = await syncStorage('users');
+      if (!ok) { DB.users = prevUsers; return; }
+      const count = relUnitAssignSelectedIds.size;
+      logSystemAction('USER_MGM', 'EDIT_RELATED_UNIT', `Gán thêm ${count} người dùng xem Đơn vị liên quan "${deptName}"`, 'SUCCESS');
+      showToast(`Đã thêm ${count} người dùng.`, 'success');
+      closeRelUnitAssignUsersModal();
+      renderRelUnitGroupList();
+      if (relUnitSelectedUserId) renderRelUnitUserPanel();
     }
 
     function contractStatusBadge(status) {
