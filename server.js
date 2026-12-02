@@ -9798,8 +9798,19 @@ function parseRelatedDepts(json) {
 // trong "Đơn vị liên quan" vì vậy CHỈ mang tính hiển thị/phân biệt lúc người
 // tạo chọn (tránh chọn nhầm giữa các Phòng trùng tên), còn việc XÉT QUYỀN XEM
 // vẫn chỉ so khớp theo ĐÚNG TÊN Phòng của người xem, bỏ qua Công ty.
-function relatedDeptsIncludeUser(relatedDepts, userDeptName) {
-    return relatedDepts.some(rd => rd.deptName === userDeptName);
+function relatedDeptsIncludeUser(relatedDepts, userDeptNames) {
+    const names = Array.isArray(userDeptNames) ? userDeptNames : [userDeptNames];
+    return relatedDepts.some(rd => names.includes(rd.deptName));
+}
+// Tab "🔗 Đơn vị liên quan" (CHỈ Admin, xem public/app.js) cho phép gán
+// THÊM 1 danh sách Phòng riêng cho từng user (perms.contractRelatedUnit
+// ExtraDepts), CỘNG DỒN (OR) với Phòng ban thật (user.dept) — không còn chỉ
+// tính theo đúng Phòng ban thật như trước, để "thay thế"/"thêm người cùng
+// xem" không bắt buộc phải đổi Phòng ban thật (ảnh hưởng quyền module khác).
+function userRelatedUnitDeptNames(user) {
+    const p = (user && user.perms) || {};
+    const extra = Array.isArray(p.contractRelatedUnitExtraDepts) ? p.contractRelatedUnitExtraDepts : [];
+    return [user && user.dept, ...extra.map(e => e && e.deptName)].filter(Boolean);
 }
 // Dọn dữ liệu "Đơn vị liên quan" gửi lên từ client: chỉ giữ cặp hợp lệ
 // (companyId số + deptName không rỗng), gộp trùng.
@@ -9963,16 +9974,17 @@ async function userCanViewContractRecord(user, recordType, recordId) {
     const p = user.perms;
     if (!p.contractDeptViewer && !p.contractRelatedUnitViewer) return false;
     const userDeptName = user.dept;
+    const userDeptNames = userRelatedUnitDeptNames(user);
     if (recordType === 'CONTRACT') {
         const [[c]] = await pool.query('SELECT dept_name, related_depts FROM ctr_contracts WHERE id = ?', [recordId]);
         if (!c) return false;
-        return (p.contractDeptViewer && c.dept_name === userDeptName) || (p.contractRelatedUnitViewer && relatedDeptsIncludeUser(parseRelatedDepts(c.related_depts), userDeptName));
+        return (p.contractDeptViewer && c.dept_name === userDeptName) || (p.contractRelatedUnitViewer && relatedDeptsIncludeUser(parseRelatedDepts(c.related_depts), userDeptNames));
     }
     if (recordType === 'ADDENDUM') {
         const [[a]] = await pool.query('SELECT contract_id, related_depts FROM ctr_addendums WHERE id = ?', [recordId]);
         if (!a) return false;
         const [[c]] = await pool.query('SELECT dept_name FROM ctr_contracts WHERE id = ?', [a.contract_id]);
-        return (p.contractDeptViewer && c && c.dept_name === userDeptName) || (p.contractRelatedUnitViewer && relatedDeptsIncludeUser(parseRelatedDepts(a.related_depts), userDeptName));
+        return (p.contractDeptViewer && c && c.dept_name === userDeptName) || (p.contractRelatedUnitViewer && relatedDeptsIncludeUser(parseRelatedDepts(a.related_depts), userDeptNames));
     }
     if (recordType === 'GUARANTEE') {
         const [[g]] = await pool.query('SELECT contract_id, addendum_id, related_depts FROM ctr_guarantees WHERE id = ?', [recordId]);
@@ -9985,7 +9997,7 @@ async function userCanViewContractRecord(user, recordType, recordId) {
             const [[a]] = await pool.query('SELECT contract_id FROM ctr_addendums WHERE id = ?', [g.addendum_id]);
             if (a) { const [[c]] = await pool.query('SELECT dept_name FROM ctr_contracts WHERE id = ?', [a.contract_id]); ownerDeptName = c ? c.dept_name : null; }
         }
-        return (p.contractDeptViewer && ownerDeptName && ownerDeptName === userDeptName) || (p.contractRelatedUnitViewer && relatedDeptsIncludeUser(parseRelatedDepts(g.related_depts), userDeptName));
+        return (p.contractDeptViewer && ownerDeptName && ownerDeptName === userDeptName) || (p.contractRelatedUnitViewer && relatedDeptsIncludeUser(parseRelatedDepts(g.related_depts), userDeptNames));
     }
     return false;
 }
@@ -10017,20 +10029,21 @@ app.get('/api/contracts/bootstrap', requireAuth, requireContractViewOrAdmin, asy
         if (!hasBroadContractView(req.user.perms)) {
             const p = req.user.perms;
             const userDeptName = req.user.dept;
+            const userDeptNames = userRelatedUnitDeptNames(req.user);
             const contractsById = new Map(contracts.map(c => [c.id, c]));
             const addendumsById = new Map(addendums.map(a => [a.id, a]));
 
-            const contractVisible = c => (p.contractDeptViewer && c.dept_name === userDeptName) || (p.contractRelatedUnitViewer && relatedDeptsIncludeUser(parseRelatedDepts(c.related_depts), userDeptName));
+            const contractVisible = c => (p.contractDeptViewer && c.dept_name === userDeptName) || (p.contractRelatedUnitViewer && relatedDeptsIncludeUser(parseRelatedDepts(c.related_depts), userDeptNames));
             const addendumVisible = a => {
                 const parent = contractsById.get(a.contract_id);
                 const deptOk = p.contractDeptViewer && parent && parent.dept_name === userDeptName;
-                const relatedOk = p.contractRelatedUnitViewer && relatedDeptsIncludeUser(parseRelatedDepts(a.related_depts), userDeptName);
+                const relatedOk = p.contractRelatedUnitViewer && relatedDeptsIncludeUser(parseRelatedDepts(a.related_depts), userDeptNames);
                 return deptOk || relatedOk;
             };
             const guaranteeVisible = g => {
                 const ownerDeptName = resolveGuaranteeOwnerDeptName(g, contractsById, addendumsById);
                 const deptOk = p.contractDeptViewer && ownerDeptName && ownerDeptName === userDeptName;
-                const relatedOk = p.contractRelatedUnitViewer && relatedDeptsIncludeUser(parseRelatedDepts(g.related_depts), userDeptName);
+                const relatedOk = p.contractRelatedUnitViewer && relatedDeptsIncludeUser(parseRelatedDepts(g.related_depts), userDeptNames);
                 return deptOk || relatedOk;
             };
 
