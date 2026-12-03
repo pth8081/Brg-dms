@@ -12,6 +12,7 @@ sinh ra sau merge, số PR, ngày merge, và mô tả ngắn gọn nội dung th
 
 | Phiên bản | PR | Ngày merge | Nội dung |
 |---|---|---|---|
+| v8.29 | [#153](https://github.com/pth8081/Brg-dms/pull/153) | 2026-12-03 | Thêm quyền riêng "Quản lý Đơn vị liên quan" (contractRelatedUnitManager) — thao tác được tab "🔗 Đơn vị liên quan" (gán thêm/sao chép cho người khác) mà không cần "Người quản lý Hợp đồng" hay Admin; 2 API riêng phạm vi hẹp (`related-units/patch`, `related-units/assign-bulk`), UPDATE trực tiếp đúng 2 field perms liên quan, không đi qua `/api/sync/users` (yêu cầu Admin thật) nên không đụng được field nào khác của user |
 | v8.27 | [#152](https://github.com/pth8081/Brg-dms/pull/152) | 2026-12-03 | Thêm quyền riêng "Quản lý Danh mục Đối tác/Đơn vị phát hành" (contractCatalogManager) — tách khỏi "Người quản lý Hợp đồng", không bắt buộc phải có contractManager mới thêm/sửa/ngừng dùng được danh mục; thêm nút "📋 Sao chép Đơn vị liên quan từ người khác" trong tab "🔗 Đơn vị liên quan" — chọn người nguồn, gộp toàn bộ Đơn vị liên quan người đó đang xem được (theo Phòng ban thật + gán thêm riêng) rồi sao chép nguyên vẹn sang người đích chỉ bằng 1 cú bấm |
 | v8.25 | [#151](https://github.com/pth8081/Brg-dms/pull/151) | 2026-12-02 | Thêm tab "🔗 Đơn vị liên quan" (chỉ Admin) — tra cứu theo người dùng xem ngay họ đang xem được "Đơn vị liên quan" nào (phân biệt "theo Phòng ban thật" tự động vs "gán thêm riêng"), danh sách toàn bộ "Đơn vị liên quan" đang dùng kèm "+ Thêm người dùng" (tái dùng UI Nhóm quyền); thêm 1 danh sách Phòng gán thêm riêng cho từng user (perms.contractRelatedUnitExtraDepts), cộng dồn với Phòng ban thật khi xét quyền xem, không đụng Phòng ban thật/quyền module khác |
 | v8.23 | [#150](https://github.com/pth8081/Brg-dms/pull/150) | 2026-12-02 | Thêm tab "📋 Danh mục" quản lý 2 danh mục "Đối tác"/"Đơn vị phát hành" — 2 trường tương ứng ở Hợp đồng/Bảo lãnh đổi từ nhập tự do sang chọn đúng tên có sẵn (input + datalist, server validate); thêm "Mã hợp đồng gốc"/"Mã phụ lục hợp đồng gốc"/"Mã bảo lãnh phát hành gốc" (mã tham chiếu hồ sơ giấy/bên ngoài, khác mã DMS) cho cả 3 loại; mở rộng tìm kiếm theo các "Mã gốc" này, tự mở rộng Hợp đồng khi khớp qua Phụ lục/Bảo lãnh bên trong |
@@ -159,7 +160,7 @@ sinh ra sau merge, số PR, ngày merge, và mô tả ngắn gọn nội dung th
 > v6.116, v6.118, v6.120, v6.122, v6.124, v7.26, v7.28, v7.30, v7.32, v7.34,
 > v7.36, v7.38, v7.40, v7.41, v7.43, v7.44, v7.46, v7.47, v7.49, v7.50, v7.52,
 > v7.55, v7.58, v7.61, v7.64, v7.65, v7.67, v7.68, v7.69, v7.70, v7.72, v7.73,
-> v7.97, v7.98, v8.0, v8.2, v8.4, v8.6, v8.8, v8.10, v8.12, v8.14, v8.16, v8.18, v8.20, v8.22, v8.24, v8.26 bị nhảy cóc trong lịch sử — không có Pull Request tương ứng để đối chiếu nội
+> v7.97, v7.98, v8.0, v8.2, v8.4, v8.6, v8.8, v8.10, v8.12, v8.14, v8.16, v8.18, v8.20, v8.22, v8.24, v8.26, v8.28 bị nhảy cóc trong lịch sử — không có Pull Request tương ứng để đối chiếu nội
 > dung (nhiều khả năng do chạy lại workflow tăng version hoặc sửa trực tiếp
 > trên `main` ngoài luồng PR — ví dụ v6.52 phát sinh từ chính commit cập
 > nhật version.md cho v6.51, v6.55/v6.56/v6.58/v6.60 phát sinh tương tự từ
@@ -171,7 +172,7 @@ sinh ra sau merge, số PR, ngày merge, và mô tả ngắn gọn nội dung th
 > v6.76/v6.78/v6.80/v6.82/v6.84/v6.86/v6.90/v6.92/v6.94 phát sinh tương tự
 > từ các commit cập nhật version.md trực tiếp trên `main` cho v6.69/v6.71/
 > v6.73/v6.75/v6.77/v6.79/v6.81/v6.83/v6.85/v6.89/v6.91/v6.93/v6.95/v6.97/v6.99/
-> v6.101/v6.103/v6.105/v6.107/v6.109/v6.111/v6.113/v6.115/v6.117/v6.119/v6.121/v6.123/v7.25/v7.27/v7.29/v7.31/v7.33/v7.35/v7.37/v7.39/v7.40/v7.42/v7.43/v7.45/v7.46/v7.48/v7.49/v7.51/v7.54/v7.57/v7.60/v7.63/v7.64/v7.66/v7.67/v7.68/v7.69/v7.71/v7.72/v7.97/v7.98/v8.0/v8.2/v8.4/v8.6/v8.8/v8.10/v8.12/v8.14/v8.16/v8.18/v8.20/v8.22/v8.24/v8.26 — mỗi lần
+> v6.101/v6.103/v6.105/v6.107/v6.109/v6.111/v6.113/v6.115/v6.117/v6.119/v6.121/v6.123/v7.25/v7.27/v7.29/v7.31/v7.33/v7.35/v7.37/v7.39/v7.40/v7.42/v7.43/v7.45/v7.46/v7.48/v7.49/v7.51/v7.54/v7.57/v7.60/v7.63/v7.64/v7.66/v7.67/v7.68/v7.69/v7.71/v7.72/v7.97/v7.98/v8.0/v8.2/v8.4/v8.6/v8.8/v8.10/v8.12/v8.14/v8.16/v8.18/v8.20/v8.22/v8.24/v8.26/v8.28 — mỗi lần
 > commit trực tiếp/merge như vậy đều vô tình kích hoạt lại workflow tăng
 > version thêm 1
 > lần nữa). Từ PR #65 trở đi, workflow còn tự rebuild
