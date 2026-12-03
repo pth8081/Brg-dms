@@ -12712,6 +12712,7 @@ function isPerpetualSoftware(softwareId) {
     }
     function selectRelUnitUser(id) {
       relUnitSelectedUserId = Number(id);
+      relUnitCopySourceId = null;
       document.getElementById('relUnitUserSuggestions').innerHTML = '';
       const u = DB.users.find(x => x.id === relUnitSelectedUserId);
       if (u) document.getElementById('relUnitUserSearch').value = `${u.username} — ${u.name}`;
@@ -12746,8 +12747,75 @@ function isPerpetualSoftware(softwareId) {
             <div class="related-dept-add-btn" data-evt-click="addRelatedDeptRow" data-args='["relUnitGrant"]'>+ Thêm đơn vị liên quan</div>
             <button data-evt-click="confirmRelUnitGrantForUser" data-args='[]' class="btn-primary px-3 py-1.5 rounded text-xs font-semibold mt-2">Xác nhận gán thêm</button>
           </div>
+          <div class="mt-3 pt-3 border-t">
+            <div class="text-xs font-semibold text-gray-600 mb-1">📋 Sao chép Đơn vị liên quan từ người khác</div>
+            <input id="relUnitCopySourceSearch" type="text" data-evt-input="onRelUnitCopySourceSearchInput" data-args='[]' placeholder="Gõ tên người nguồn để sao chép từ họ..." class="w-full border p-1.5 rounded text-xs">
+            <div id="relUnitCopySourceSuggestions" class="mt-1"></div>
+            <div id="relUnitCopySourceSummary" class="mt-1"></div>
+          </div>
         </div>`;
       renderRelatedDeptsBox('relUnitGrant');
+      renderRelUnitCopySourceSummary();
+    }
+    // Gộp Phòng ban thật + danh sách gán thêm riêng của 1 user thành 1 mảng
+    // {companyId, deptName} đầy đủ — dùng để sao chép nguyên vẹn sang người
+    // khác (nút "📋 Sao chép Đơn vị liên quan từ người khác").
+    function userRelatedUnitEntries(u) {
+      const extra = Array.isArray(u.perms && u.perms.contractRelatedUnitExtraDepts) ? u.perms.contractRelatedUnitExtraDepts : [];
+      const entries = [...extra];
+      if (u.dept && !entries.some(e => e.deptName === u.dept)) {
+        const dept = ContractDB.depts.find(d => d.name === u.dept);
+        entries.push({ companyId: dept ? dept.companyId : null, deptName: u.dept });
+      }
+      return entries;
+    }
+    let relUnitCopySourceId = null;
+    function onRelUnitCopySourceSearchInput() {
+      const search = document.getElementById('relUnitCopySourceSearch').value.trim().toLowerCase();
+      const box = document.getElementById('relUnitCopySourceSuggestions');
+      relUnitCopySourceId = null;
+      document.getElementById('relUnitCopySourceSummary').innerHTML = '';
+      if (!search) { box.innerHTML = ''; return; }
+      const matches = DB.users.filter(u => u.id !== relUnitSelectedUserId && `${u.username} ${u.name}`.toLowerCase().includes(search)).slice(0, 8);
+      box.innerHTML = matches.length ? `<div class="border rounded mt-1 bg-white shadow-sm">${matches.map(u => `
+        <div ${dc('selectRelUnitCopySource', u.id)} class="px-2 py-1.5 text-xs hover:bg-gray-50 cursor-pointer flex gap-2">
+          <span class="font-mono font-bold text-blue-900">${escapeHtml(u.username)}</span><span>${escapeHtml(u.name)}</span><span class="text-gray-400">${escapeHtml(u.dept || '')}</span>
+        </div>`).join('')}</div>` : '<div class="text-xs text-gray-400 italic mt-1">Không tìm thấy.</div>';
+    }
+    function selectRelUnitCopySource(id) {
+      relUnitCopySourceId = Number(id);
+      document.getElementById('relUnitCopySourceSuggestions').innerHTML = '';
+      const u = DB.users.find(x => x.id === relUnitCopySourceId);
+      if (u) document.getElementById('relUnitCopySourceSearch').value = `${u.username} — ${u.name}`;
+      renderRelUnitCopySourceSummary();
+    }
+    function renderRelUnitCopySourceSummary() {
+      const box = document.getElementById('relUnitCopySourceSummary');
+      if (!box) return;
+      const src = DB.users.find(x => x.id === relUnitCopySourceId);
+      const dest = DB.users.find(x => x.id === relUnitSelectedUserId);
+      if (!src || !dest) { box.innerHTML = ''; return; }
+      const entries = userRelatedUnitEntries(src);
+      box.innerHTML = `<div class="text-[11px] bg-indigo-50 border border-indigo-200 text-indigo-800 rounded px-2 py-1.5 mt-1">
+        ${entries.length ? `Nguồn <b>${escapeHtml(src.name)}</b> đang xem được ${entries.length} Đơn vị liên quan: ${entries.map(e => escapeHtml(e.deptName)).join(', ')}.` : `<b>${escapeHtml(src.name)}</b> chưa xem được Đơn vị liên quan nào — không có gì để sao chép.`}
+        ${entries.length ? `<button data-evt-click="confirmRelUnitCopyFromUser" data-args='[]' class="btn-primary px-3 py-1 rounded text-[11px] font-semibold mt-1.5 block">Sao chép ${entries.length} mục vào ${escapeHtml(dest.name)}</button>` : ''}
+      </div>`;
+    }
+    async function confirmRelUnitCopyFromUser() {
+      const dest = DB.users.find(x => x.id === relUnitSelectedUserId);
+      const src = DB.users.find(x => x.id === relUnitCopySourceId);
+      if (!dest || !src) return;
+      const srcEntries = userRelatedUnitEntries(src);
+      if (!srcEntries.length) return;
+      const existing = Array.isArray(dest.perms && dest.perms.contractRelatedUnitExtraDepts) ? dest.perms.contractRelatedUnitExtraDepts : [];
+      const merged = [...existing];
+      srcEntries.forEach(e => { if (!merged.some(m => m.deptName === e.deptName)) merged.push(e); });
+      const ok = await saveUserPermsPatch(dest.id, { contractRelatedUnitExtraDepts: merged, contractRelatedUnitViewer: true });
+      if (!ok) return;
+      showToast(`Đã sao chép ${srcEntries.length} Đơn vị liên quan từ ${src.name} sang ${dest.name}.`, 'success');
+      relUnitCopySourceId = null;
+      selectRelUnitUser(dest.id);
+      renderRelUnitGroupList();
     }
     // Lưu patch quyền cho 1 user, qua đúng cơ chế /api/sync/users (gửi
     // NGUYÊN mảng DB.users, chỉ Admin gọi được) — không đụng field khác.
