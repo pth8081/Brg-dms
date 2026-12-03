@@ -9775,7 +9775,7 @@ app.get('/api/budget2/reports', requireAuth, requireBudgetReportViewOrAdmin, asy
 
 function requireContractViewOrAdmin(req, res, next) {
     const p = req.user && req.user.perms;
-    if (!p || !(p.admin || p.contractManager || p.contractCreator || p.contractApprover || p.contractSelfApprove || p.contractViewer || p.contractDownloader || p.contractPrinter || p.contractDeptViewer || p.contractRelatedUnitViewer)) {
+    if (!p || !(p.admin || p.contractManager || p.contractCreator || p.contractApprover || p.contractSelfApprove || p.contractViewer || p.contractDownloader || p.contractPrinter || p.contractDeptViewer || p.contractRelatedUnitViewer || p.contractCatalogManager)) {
         return res.status(403).json({ error: 'Yêu cầu quyền truy cập module Hợp đồng & Bảo lãnh.' });
     }
     next();
@@ -9859,6 +9859,16 @@ function requireContractManagerOrAdmin(req, res, next) {
     const p = req.user && req.user.perms;
     if (!p || !(p.admin || p.contractManager)) {
         return res.status(403).json({ error: 'Yêu cầu quyền Quản lý Hợp đồng & Bảo lãnh.' });
+    }
+    next();
+}
+// Quản lý danh mục "Đối tác"/"Đơn vị phát hành" — quyền RIÊNG
+// (contractCatalogManager), KHÔNG bắt buộc phải có "Người quản lý Hợp đồng"
+// mới dùng được, theo đúng yêu cầu tách biệt 2 quyền này.
+function requireContractCatalogManagerOrAdmin(req, res, next) {
+    const p = req.user && req.user.perms;
+    if (!p || !(p.admin || p.contractManager || p.contractCatalogManager)) {
+        return res.status(403).json({ error: 'Yêu cầu quyền Quản lý Danh mục Đối tác/Đơn vị phát hành.' });
     }
     next();
 }
@@ -10120,7 +10130,7 @@ app.get('/api/contracts/bootstrap', requireAuth, requireContractViewOrAdmin, asy
 // nữa, tránh trùng tên do gõ khác nhau (VD "Vietcombank" vs "VCB"). Record cũ
 // đã lưu free-text trước đây vẫn giữ nguyên, không bị ép phải khớp lại.
 function registerContractCatalog(entityPath, table, entityLabel) {
-    app.post(`/api/contracts/${entityPath}`, requireAuth, requireContractManagerOrAdmin, async (req, res) => {
+    app.post(`/api/contracts/${entityPath}`, requireAuth, requireContractCatalogManagerOrAdmin, async (req, res) => {
         try {
             const name = String((req.body && req.body.name) || '').trim();
             if (!name) return res.status(400).json({ error: `Vui lòng nhập tên ${entityLabel}.` });
@@ -10134,7 +10144,7 @@ function registerContractCatalog(entityPath, table, entityLabel) {
             res.status(500).json({ error: 'Đã xảy ra lỗi hệ thống, vui lòng thử lại sau.' });
         }
     });
-    app.put(`/api/contracts/${entityPath}/:id`, requireAuth, requireContractManagerOrAdmin, async (req, res) => {
+    app.put(`/api/contracts/${entityPath}/:id`, requireAuth, requireContractCatalogManagerOrAdmin, async (req, res) => {
         try {
             const [[rec]] = await pool.query(`SELECT * FROM ${table} WHERE id = ?`, [req.params.id]);
             if (!rec) return res.status(404).json({ error: `Không tìm thấy ${entityLabel}.` });

@@ -3099,6 +3099,7 @@
       document.getElementById('gContractPrinter').checked = !!p.contractPrinter;
       document.getElementById('gContractDeptViewer').checked = !!p.contractDeptViewer;
       document.getElementById('gContractRelatedUnitViewer').checked = !!p.contractRelatedUnitViewer;
+      document.getElementById('gContractCatalogManager').checked = !!p.contractCatalogManager;
       document.getElementById('gContractCompanyAll').checked = !!p.contractCompanyAll;
       document.querySelectorAll('.gContractCompany').forEach(cb => cb.checked = p.contractCompanies ? p.contractCompanies.includes(Number(cb.value)) : false);
       toggleScopeGroup('gContractCompanyAll', 'gContractCompany');
@@ -3142,6 +3143,7 @@
         contractPrinter: document.getElementById('gContractPrinter').checked,
         contractDeptViewer: document.getElementById('gContractDeptViewer').checked,
         contractRelatedUnitViewer: document.getElementById('gContractRelatedUnitViewer').checked,
+        contractCatalogManager: document.getElementById('gContractCatalogManager').checked,
         contractCompanyAll: document.getElementById('gContractCompanyAll').checked,
         contractCompanies: Array.from(document.querySelectorAll('.gContractCompany:checked')).map(c => Number(c.value)),
         contractDeptAll: document.getElementById('gContractDeptAll').checked,
@@ -3407,6 +3409,7 @@
         contractPrinter: document.getElementById('pContractPrinter').checked,
         contractDeptViewer: document.getElementById('pContractDeptViewer').checked,
         contractRelatedUnitViewer: document.getElementById('pContractRelatedUnitViewer').checked,
+        contractCatalogManager: document.getElementById('pContractCatalogManager').checked,
         contractCompanyAll: document.getElementById('pContractCompanyAll').checked,
         contractCompanies: Array.from(document.querySelectorAll('.pContractCompany:checked')).map(c => Number(c.value)),
         contractDeptAll: document.getElementById('pContractDeptAll').checked,
@@ -3544,6 +3547,7 @@
       document.getElementById('pContractPrinter').checked = !!p.contractPrinter;
       document.getElementById('pContractDeptViewer').checked = !!p.contractDeptViewer;
       document.getElementById('pContractRelatedUnitViewer').checked = !!p.contractRelatedUnitViewer;
+      document.getElementById('pContractCatalogManager').checked = !!p.contractCatalogManager;
       document.getElementById('pContractCompanyAll').checked = !!p.contractCompanyAll;
       document.querySelectorAll('.pContractCompany').forEach(cb => cb.checked = p.contractCompanies ? p.contractCompanies.includes(Number(cb.value)) : false);
       toggleScopeGroup('pContractCompanyAll', 'pContractCompany');
@@ -12561,7 +12565,7 @@ function isPerpetualSoftware(softwareId) {
     // 1 lần (ContractDB.loaded) khi vào tab, reload lại sau mỗi lần ghi.
     // ============================================================
     function canViewContractModule(p) {
-      return !!(p.admin || p.contractManager || p.contractCreator || p.contractApprover || p.contractSelfApprove || p.contractViewer || p.contractDownloader || p.contractPrinter || p.contractDeptViewer || p.contractRelatedUnitViewer);
+      return !!(p.admin || p.contractManager || p.contractCreator || p.contractApprover || p.contractSelfApprove || p.contractViewer || p.contractDownloader || p.contractPrinter || p.contractDeptViewer || p.contractRelatedUnitViewer || p.contractCatalogManager);
     }
     const ContractDB = { companies: [], depts: [], contracts: [], addendums: [], guarantees: [], attachments: [], counterparties: [], issuers: [], createScope: { companyIds: null, deptNames: null }, loaded: false };
     const contractExpandedIds = new Set();
@@ -12611,7 +12615,7 @@ function isPerpetualSoftware(softwareId) {
     // contractManager/Admin (xem canManageContractCatalog). ---
     function canManageContractCatalog() {
       const p = currentUser.perms;
-      return !!(p.admin || p.contractManager);
+      return !!(p.admin || p.contractManager || p.contractCatalogManager);
     }
     function renderCtrCatalogDatalists() {
       const cpEl = document.getElementById('ctrCounterpartyDatalist');
