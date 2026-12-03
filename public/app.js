@@ -1133,7 +1133,7 @@
       document.getElementById('btnBudget2Tab').classList.toggle('hidden', !canViewBudget2);
       document.getElementById('btnContractTab').classList.toggle('hidden', !canViewContractModule(user.perms));
       const btnCtrRelatedUnits = document.getElementById('btnContractSubRelatedUnits');
-      if (btnCtrRelatedUnits) btnCtrRelatedUnits.classList.toggle('hidden', !user.perms.admin);
+      if (btnCtrRelatedUnits) btnCtrRelatedUnits.classList.toggle('hidden', !(user.perms.admin || user.perms.contractRelatedUnitManager));
       document.getElementById('btnDocTab').classList.remove('hidden');
       document.getElementById('btnHomeTab').classList.remove('hidden');
 
@@ -3100,6 +3100,7 @@
       document.getElementById('gContractDeptViewer').checked = !!p.contractDeptViewer;
       document.getElementById('gContractRelatedUnitViewer').checked = !!p.contractRelatedUnitViewer;
       document.getElementById('gContractCatalogManager').checked = !!p.contractCatalogManager;
+      document.getElementById('gContractRelatedUnitManager').checked = !!p.contractRelatedUnitManager;
       document.getElementById('gContractCompanyAll').checked = !!p.contractCompanyAll;
       document.querySelectorAll('.gContractCompany').forEach(cb => cb.checked = p.contractCompanies ? p.contractCompanies.includes(Number(cb.value)) : false);
       toggleScopeGroup('gContractCompanyAll', 'gContractCompany');
@@ -3144,6 +3145,7 @@
         contractDeptViewer: document.getElementById('gContractDeptViewer').checked,
         contractRelatedUnitViewer: document.getElementById('gContractRelatedUnitViewer').checked,
         contractCatalogManager: document.getElementById('gContractCatalogManager').checked,
+        contractRelatedUnitManager: document.getElementById('gContractRelatedUnitManager').checked,
         contractCompanyAll: document.getElementById('gContractCompanyAll').checked,
         contractCompanies: Array.from(document.querySelectorAll('.gContractCompany:checked')).map(c => Number(c.value)),
         contractDeptAll: document.getElementById('gContractDeptAll').checked,
@@ -3410,6 +3412,7 @@
         contractDeptViewer: document.getElementById('pContractDeptViewer').checked,
         contractRelatedUnitViewer: document.getElementById('pContractRelatedUnitViewer').checked,
         contractCatalogManager: document.getElementById('pContractCatalogManager').checked,
+        contractRelatedUnitManager: document.getElementById('pContractRelatedUnitManager').checked,
         contractCompanyAll: document.getElementById('pContractCompanyAll').checked,
         contractCompanies: Array.from(document.querySelectorAll('.pContractCompany:checked')).map(c => Number(c.value)),
         contractDeptAll: document.getElementById('pContractDeptAll').checked,
@@ -3548,6 +3551,7 @@
       document.getElementById('pContractDeptViewer').checked = !!p.contractDeptViewer;
       document.getElementById('pContractRelatedUnitViewer').checked = !!p.contractRelatedUnitViewer;
       document.getElementById('pContractCatalogManager').checked = !!p.contractCatalogManager;
+      document.getElementById('pContractRelatedUnitManager').checked = !!p.contractRelatedUnitManager;
       document.getElementById('pContractCompanyAll').checked = !!p.contractCompanyAll;
       document.querySelectorAll('.pContractCompany').forEach(cb => cb.checked = p.contractCompanies ? p.contractCompanies.includes(Number(cb.value)) : false);
       toggleScopeGroup('pContractCompanyAll', 'pContractCompany');
@@ -12565,7 +12569,16 @@ function isPerpetualSoftware(softwareId) {
     // 1 lần (ContractDB.loaded) khi vào tab, reload lại sau mỗi lần ghi.
     // ============================================================
     function canViewContractModule(p) {
-      return !!(p.admin || p.contractManager || p.contractCreator || p.contractApprover || p.contractSelfApprove || p.contractViewer || p.contractDownloader || p.contractPrinter || p.contractDeptViewer || p.contractRelatedUnitViewer || p.contractCatalogManager);
+      return !!(p.admin || p.contractManager || p.contractCreator || p.contractApprover || p.contractSelfApprove || p.contractViewer || p.contractDownloader || p.contractPrinter || p.contractDeptViewer || p.contractRelatedUnitViewer || p.contractCatalogManager || p.contractRelatedUnitManager);
+    }
+    // Thao tác tab "🔗 Đơn vị liên quan" — quyền RIÊNG (contractRelatedUnitManager),
+    // CỐ Ý không gộp contractManager vào đây (khác với canManageContractCatalog):
+    // tab này cho phép gán quyền xem hồ sơ của người khác cho 1 user, nên giữ
+    // đúng gốc chỉ Admin + ai được cấp rõ quyền này, theo yêu cầu KHÔNG cấp
+    // quyền quản lý module mà vẫn thao tác được tab này.
+    function canManageRelatedUnits() {
+      const p = currentUser.perms;
+      return !!(p.admin || p.contractRelatedUnitManager);
     }
     const ContractDB = { companies: [], depts: [], contracts: [], addendums: [], guarantees: [], attachments: [], counterparties: [], issuers: [], createScope: { companyIds: null, deptNames: null }, loaded: false };
     const contractExpandedIds = new Set();
@@ -12819,11 +12832,24 @@ function isPerpetualSoftware(softwareId) {
     }
     // Lưu patch quyền cho 1 user, qua đúng cơ chế /api/sync/users (gửi
     // NGUYÊN mảng DB.users, chỉ Admin gọi được) — không đụng field khác.
+    // Dùng API riêng /api/contracts/related-units/patch (KHÔNG qua
+    // syncStorage('users')/api/sync/users — bảng users chỉ Admin thật mới
+    // được ghi) để người có quyền RIÊNG contractRelatedUnitManager (không
+    // cần contractManager/Admin) vẫn thao tác được, đúng theo yêu cầu không
+    // cấp quyền quản lý module mà vẫn gán được "Đơn vị liên quan".
     async function saveUserPermsPatch(userId, permsPatch) {
       const prevUsers = DB.users;
       DB.users = DB.users.map(u => u.id === userId ? { ...u, perms: { ...u.perms, ...permsPatch } } : u);
-      const ok = await syncStorage('users');
-      if (!ok) { DB.users = prevUsers; return false; }
+      try {
+        await apiFetch('/api/contracts/related-units/patch', {
+          method: 'POST',
+          body: JSON.stringify({ userId, extraDepts: permsPatch.contractRelatedUnitExtraDepts, viewer: permsPatch.contractRelatedUnitViewer === true })
+        });
+      } catch (e) {
+        DB.users = prevUsers;
+        showToast('Lỗi lưu Đơn vị liên quan: ' + e.message, 'danger');
+        return false;
+      }
       logSystemAction('USER_MGM', 'EDIT_RELATED_UNIT', `Sửa "Đơn vị liên quan được gán thêm" cho user id=${userId}`, 'SUCCESS');
       return true;
     }
@@ -12946,16 +12972,28 @@ function isPerpetualSoftware(softwareId) {
       if (relUnitAssignSelectedIds.size === 0) return showToast('Chưa chọn người dùng nào.', 'warning');
       const companyId = Number(document.getElementById('relUnitAssignCompanyId').value);
       const deptName = document.getElementById('relUnitAssignDeptName').value;
-      const prevUsers = DB.users;
-      DB.users = DB.users.map(u => {
-        if (!relUnitAssignSelectedIds.has(u.id)) return u;
-        const existing = Array.isArray(u.perms && u.perms.contractRelatedUnitExtraDepts) ? u.perms.contractRelatedUnitExtraDepts : [];
-        const merged = existing.some(e => e.deptName === deptName) ? existing : [...existing, { companyId, deptName }];
-        return { ...u, perms: { ...u.perms, contractRelatedUnitExtraDepts: merged, contractRelatedUnitViewer: true } };
+      const userIds = Array.from(relUnitAssignSelectedIds);
+      // Gọi API riêng /api/contracts/related-units/assign-bulk (KHÔNG qua
+      // syncStorage('users')) — xem chú thích ở saveUserPermsPatch.
+      let result;
+      try {
+        result = await apiFetch('/api/contracts/related-units/assign-bulk', {
+          method: 'POST',
+          body: JSON.stringify({ userIds, companyId, deptName })
+        });
+      } catch (e) {
+        showToast('Lỗi gán Đơn vị liên quan: ' + e.message, 'danger');
+        return;
+      }
+      userIds.forEach(id => {
+        DB.users = DB.users.map(u => {
+          if (u.id !== id) return u;
+          const existing = Array.isArray(u.perms && u.perms.contractRelatedUnitExtraDepts) ? u.perms.contractRelatedUnitExtraDepts : [];
+          const merged = existing.some(e => Number(e.companyId) === companyId && e.deptName === deptName) ? existing : [...existing, { companyId, deptName }];
+          return { ...u, perms: { ...u.perms, contractRelatedUnitExtraDepts: merged, contractRelatedUnitViewer: true } };
+        });
       });
-      const ok = await syncStorage('users');
-      if (!ok) { DB.users = prevUsers; return; }
-      const count = relUnitAssignSelectedIds.size;
+      const count = result && result.count !== undefined ? result.count : userIds.length;
       logSystemAction('USER_MGM', 'EDIT_RELATED_UNIT', `Gán thêm ${count} người dùng xem Đơn vị liên quan "${deptName}"`, 'SUCCESS');
       showToast(`Đã thêm ${count} người dùng.`, 'success');
       closeRelUnitAssignUsersModal();
