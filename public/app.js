@@ -14271,6 +14271,28 @@ function isPerpetualSoftware(softwareId) {
         .forEach(g => ctrRepDetailGuaranteeRows(g, 1, out));
       return out;
     }
+    // Nhãn "Thuộc về" — tham chiếu CHA TRỰC TIẾP đúng 1 cấp (khác
+    // guaranteeParentRefLabel vốn leo thẳng lên tới Hợp đồng/Phụ lục gốc) —
+    // để trả lời rõ từng dòng 1: Phụ lục thuộc Hợp đồng nào, Bảo lãnh thuộc
+    // Hợp đồng/Phụ lục nào, Bảo lãnh con thuộc đúng Bảo lãnh cha nào (không
+    // gộp tắt lên tận gốc, tránh mất thông tin khi lồng nhiều cấp).
+    function ctrRepDetailDirectParentLabel(type, rec) {
+      if (type === 'HD') return '—';
+      if (type === 'PL') {
+        const c = ContractDB.contracts.find(x => x.id === rec.contractId);
+        return c ? `HĐ: ${c.code}` : '—';
+      }
+      if (type === 'BL') {
+        if (rec.addendumId) {
+          const a = ContractDB.addendums.find(x => x.id === rec.addendumId);
+          return a ? `PL: ${a.code}` : '—';
+        }
+        const c = ContractDB.contracts.find(x => x.id === rec.contractId);
+        return c ? `HĐ: ${c.code}` : '—';
+      }
+      const p = ContractDB.guarantees.find(x => x.id === rec.parentGuaranteeId);
+      return p ? `BL: ${p.code}` : '—';
+    }
     function ctrRepDetailNodeMatches(node, search, statusSet) {
       if (statusSet.size && !statusSet.has(node.status)) return false;
       if (!search) return true;
@@ -14322,18 +14344,24 @@ function isPerpetualSoftware(softwareId) {
         });
 
       const TYPE_LABEL = { HD: 'Hợp đồng', PL: 'Phụ lục', BL: 'Bảo lãnh', BLCON: 'Bảo lãnh con' };
+      // Khung màu riêng theo Loại (giống màu demo đã gửi) để phân biệt rõ
+      // từng cấp ngay cả khi thụt lề ít nhìn thấy trên màn hình hẹp, cộng
+      // thêm "↳" + viền trái đậm theo cấp để thấy ngay đường phân cấp.
+      const TYPE_ROW_BG = { HD: 'bg-blue-50', PL: 'bg-indigo-50', BL: 'bg-green-50', BLCON: 'bg-amber-50' };
       document.getElementById('ctrRepDetailBody').innerHTML = matchedRows.length ? matchedRows.map(({ type, level, rec }) => {
         const partner = type === 'HD' ? (rec.counterparty || '—') : (rec.issuer || (type === 'PL' ? '—' : '—'));
         const company = type === 'HD' ? companyNameById(rec.companyId) : '';
         const dept = type === 'HD' ? rec.deptName : '';
         const date1 = rec.contractDate || rec.addendumDate || rec.effectiveDate || '';
         const date2 = rec.expiryDate || '';
+        const nameCell = `${level > 0 ? `<span class="text-gray-400">${'　'.repeat(level - 1)}↳</span> ` : ''}${escapeHtml(rec.name)}`;
         return `
-        <tr class="hover:bg-gray-50">
-          <td class="border p-2 text-[11px]">${escapeHtml(TYPE_LABEL[type])}</td>
+        <tr class="hover:bg-gray-50 ${TYPE_ROW_BG[type] || ''}">
+          <td class="border p-2 text-[11px] font-semibold">${escapeHtml(TYPE_LABEL[type])}</td>
           <td class="border p-2 font-mono text-[11px]">${escapeHtml(rec.code)}</td>
+          <td class="border p-2 text-[11px] text-gray-600">${escapeHtml(ctrRepDetailDirectParentLabel(type, rec))}</td>
           <td class="border p-2 text-[11px]">${escapeHtml(rec.originalCode || '—')}</td>
-          <td class="border p-2" style="padding-left:${8 + level * 16}px">${escapeHtml(rec.name)}</td>
+          <td class="border p-2" style="padding-left:${8 + level * 20}px; border-left:${level > 0 ? '3px solid #cbd5e1' : 'none'}">${nameCell}</td>
           <td class="border p-2">${escapeHtml(company)}</td>
           <td class="border p-2">${escapeHtml(dept)}</td>
           <td class="border p-2">${escapeHtml(partner)}</td>
@@ -14342,12 +14370,12 @@ function isPerpetualSoftware(softwareId) {
           <td class="border p-2 text-center">${date2 ? escapeHtml(fmtDateVN(date2)) : '—'}</td>
           <td class="border p-2 text-center">${contractStatusBadge(rec.status)}</td>
         </tr>`;
-      }).join('') : '<tr><td colspan="11" class="text-center p-4 text-gray-500">Không có dữ liệu khớp bộ lọc.</td></tr>';
+      }).join('') : '<tr><td colspan="12" class="text-center p-4 text-gray-500">Không có dữ liệu khớp bộ lọc.</td></tr>';
 
       ctrRepDetailExport = {
-        header: ['Loại', 'Mã', 'Mã gốc', 'Tên / Nội dung', 'Công ty', 'Phòng', 'Đối tác / Đơn vị phát hành', 'Giá trị (đ)', 'Ngày ký / hiệu lực', 'Ngày hết hạn', 'Trạng thái'],
+        header: ['Loại', 'Mã', 'Thuộc về', 'Mã gốc', 'Tên / Nội dung', 'Công ty', 'Phòng', 'Đối tác / Đơn vị phát hành', 'Giá trị (đ)', 'Ngày ký / hiệu lực', 'Ngày hết hạn', 'Trạng thái'],
         rows: matchedRows.map(({ type, level, rec }) => [
-          TYPE_LABEL[type], rec.code, rec.originalCode || '', `${'　'.repeat(level)}${rec.name}`,
+          TYPE_LABEL[type], rec.code, ctrRepDetailDirectParentLabel(type, rec), rec.originalCode || '', `${'　'.repeat(level)}${rec.name}`,
           type === 'HD' ? companyNameById(rec.companyId) : '', type === 'HD' ? rec.deptName : '',
           type === 'HD' ? (rec.counterparty || '') : (rec.issuer || ''),
           rec.value || 0, fmtDateVN(rec.contractDate || rec.addendumDate || rec.effectiveDate || '') || '',
