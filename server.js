@@ -9775,7 +9775,7 @@ app.get('/api/budget2/reports', requireAuth, requireBudgetReportViewOrAdmin, asy
 
 function requireContractViewOrAdmin(req, res, next) {
     const p = req.user && req.user.perms;
-    if (!p || !(p.admin || p.contractManager || p.contractCreator || p.contractApprover || p.contractSelfApprove || p.contractViewer || p.contractDownloader || p.contractPrinter || p.contractDeptViewer || p.contractRelatedUnitViewer || p.contractCatalogManager)) {
+    if (!p || !(p.admin || p.contractManager || p.contractCreator || p.contractApprover || p.contractSelfApprove || p.contractViewer || p.contractDownloader || p.contractPrinter || p.contractDeptViewer || p.contractRelatedUnitViewer || p.contractCatalogManager || p.contractRelatedUnitManager)) {
         return res.status(403).json({ error: 'Yêu cầu quyền truy cập module Hợp đồng & Bảo lãnh.' });
     }
     next();
@@ -9869,6 +9869,19 @@ function requireContractCatalogManagerOrAdmin(req, res, next) {
     const p = req.user && req.user.perms;
     if (!p || !(p.admin || p.contractManager || p.contractCatalogManager)) {
         return res.status(403).json({ error: 'Yêu cầu quyền Quản lý Danh mục Đối tác/Đơn vị phát hành.' });
+    }
+    next();
+}
+// Thao tác tab "Đơn vị liên quan" (gán thêm/sao chép "Đơn vị liên quan được
+// xem" cho user khác) — quyền RIÊNG (contractRelatedUnitManager). CỐ Ý KHÔNG
+// gộp contractManager vào đây như requireContractCatalogManagerOrAdmin: đây
+// là quyền nhạy cảm hơn (cấp quyền xem hồ sơ cho người khác), giữ nguyên gốc
+// chỉ Admin + ai được cấp RÕ quyền này, đúng yêu cầu "không cấp quyền quản lý
+// module mà vẫn thao tác được tab Đơn vị liên quan".
+function requireContractRelatedUnitManagerOrAdmin(req, res, next) {
+    const p = req.user && req.user.perms;
+    if (!p || !(p.admin || p.contractRelatedUnitManager)) {
+        return res.status(403).json({ error: 'Yêu cầu quyền Quản lý Đơn vị liên quan.' });
     }
     next();
 }
@@ -10172,6 +10185,60 @@ async function validateCatalogValue(table, value, entityLabel) {
     if (!row) return `${entityLabel} không hợp lệ — vui lòng chọn từ danh mục có sẵn.`;
     return null;
 }
+async function readUserPerms(userId) {
+    const [[row]] = await pool.query('SELECT perms FROM users WHERE id = ?', [userId]);
+    if (!row) return null;
+    return typeof row.perms === 'string' ? JSON.parse(row.perms || '{}') : (row.perms || {});
+}
+// --- Tab "Đơn vị liên quan" — gán/sao chép "Đơn vị liên quan được xem" cho
+// 1 user khác. CHỈ đổi đúng 2 field perms.contractRelatedUnitExtraDepts/
+// contractRelatedUnitViewer bằng UPDATE trực tiếp, KHÔNG đi qua
+// /api/sync/users (bảng 'users' nằm trong ADMIN_ONLY_TABLES, yêu cầu Admin
+// thật) — để người có quyền RIÊNG contractRelatedUnitManager (không có
+// contractManager/Admin) vẫn thao tác được đúng phạm vi này, không đụng tới
+// bất kỳ field nào khác (password, perms khác, dept...) của user đó.
+app.post('/api/contracts/related-units/patch', requireAuth, requireContractRelatedUnitManagerOrAdmin, async (req, res) => {
+    try {
+        const userId = Number(req.body && req.body.userId);
+        if (!userId) return res.status(400).json({ error: 'Thiếu người dùng cần sửa.' });
+        const [[target]] = await pool.query('SELECT id, username, name FROM users WHERE id = ?', [userId]);
+        if (!target) return res.status(404).json({ error: 'Không tìm thấy người dùng.' });
+        const perms = (await readUserPerms(userId)) || {};
+        if (req.body && req.body.extraDepts !== undefined) {
+            perms.contractRelatedUnitExtraDepts = sanitizeRelatedDepts(req.body.extraDepts);
+        }
+        if (req.body && req.body.viewer === true) perms.contractRelatedUnitViewer = true;
+        await pool.query('UPDATE users SET perms = ? WHERE id = ?', [JSON.stringify(perms), userId]);
+        await writeAuditLog({ module: 'USER_MGM', actionType: 'EDIT_RELATED_UNIT', status: 'SUCCESS', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: target.username, description: `Sửa "Đơn vị liên quan được gán thêm" cho user [${target.username}].` });
+        res.json({ success: true });
+    } catch (err) {
+        console.error('❌ Lỗi sửa Đơn vị liên quan:', err.message);
+        res.status(500).json({ error: 'Đã xảy ra lỗi hệ thống, vui lòng thử lại sau.' });
+    }
+});
+app.post('/api/contracts/related-units/assign-bulk', requireAuth, requireContractRelatedUnitManagerOrAdmin, async (req, res) => {
+    try {
+        const userIds = Array.isArray(req.body && req.body.userIds) ? req.body.userIds.map(Number).filter(Boolean) : [];
+        const companyId = Number(req.body && req.body.companyId);
+        const deptName = String((req.body && req.body.deptName) || '').trim();
+        if (!userIds.length) return res.status(400).json({ error: 'Chưa chọn người dùng nào.' });
+        if (!companyId || !deptName) return res.status(400).json({ error: 'Thiếu Công ty/Phòng cần gán.' });
+        const [targets] = await pool.query('SELECT id, username FROM users WHERE id IN (?)', [userIds]);
+        for (const t of targets) {
+            const perms = (await readUserPerms(t.id)) || {};
+            const existing = Array.isArray(perms.contractRelatedUnitExtraDepts) ? perms.contractRelatedUnitExtraDepts : [];
+            const merged = existing.some(e => Number(e.companyId) === companyId && e.deptName === deptName) ? existing : [...existing, { companyId, deptName }];
+            perms.contractRelatedUnitExtraDepts = sanitizeRelatedDepts(merged);
+            perms.contractRelatedUnitViewer = true;
+            await pool.query('UPDATE users SET perms = ? WHERE id = ?', [JSON.stringify(perms), t.id]);
+        }
+        await writeAuditLog({ module: 'USER_MGM', actionType: 'EDIT_RELATED_UNIT', status: 'SUCCESS', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: deptName, description: `Gán thêm ${targets.length} người dùng xem Đơn vị liên quan "${deptName}".` });
+        res.json({ success: true, count: targets.length });
+    } catch (err) {
+        console.error('❌ Lỗi gán Đơn vị liên quan hàng loạt:', err.message);
+        res.status(500).json({ error: 'Đã xảy ra lỗi hệ thống, vui lòng thử lại sau.' });
+    }
+});
 
 app.post('/api/contracts', requireAuth, requireContractCreateOrAdmin, async (req, res) => {
     try {
