@@ -14086,13 +14086,22 @@ function isPerpetualSoftware(softwareId) {
     let ctrRepHdExpiryExport = { header: [], rows: [], filename: 'hop_dong_sap_het_han.xlsx' };
     let ctrRepBlExpiryExport = { header: [], rows: [], filename: 'bao_lanh_sap_het_han.xlsx' };
     let ctrRepByUnitExport = { header: [], rows: [], filename: 'thong_ke_hop_dong_theo_don_vi.xlsx' };
+    let ctrRepDetailExport = { header: [], rows: [], filename: 'bao_cao_chi_tiet.xlsx' };
+    // Trạng thái bộ lọc panel 5 "Báo cáo chi tiết" — statuses rỗng = không lọc
+    // theo trạng thái (hiện tất cả).
+    const ctrRepDetailFilters = { search: '', statuses: new Set(), companyId: '' };
+    // Toàn bộ mã trạng thái hiện có của Hợp đồng/Phụ lục/Bảo lãnh — ĐỒNG BỘ
+    // với contractStatusPlainLabel()/contractStatusBadge() ở trên, để báo cáo
+    // không bao giờ thiếu trạng thái mới phát sinh sau này.
+    const CTR_REP_ALL_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'TERMINATED', 'EXPIRED', 'REPLACED', 'INACTIVE', 'OBLIGATION_END'];
 
     function switchContractReportTab(n) {
       ctrRepActiveTab = Number(n);
-      for (let i = 1; i <= 4; i++) {
+      for (let i = 1; i <= 5; i++) {
         document.getElementById('ctrRepPanel' + i).classList.toggle('hidden', i !== ctrRepActiveTab);
         document.getElementById('btnCtrRepTab' + i).classList.toggle('active', i === ctrRepActiveTab);
       }
+      if (ctrRepActiveTab === 5) renderCtrRepDetail();
     }
     function daysUntil(dateIso) {
       if (!dateIso) return null;
@@ -14111,6 +14120,7 @@ function isPerpetualSoftware(softwareId) {
       renderCtrRepHdExpiry();
       renderCtrRepBlExpiry();
       renderCtrRepByUnit();
+      renderCtrRepDetail();
     }
     function renderCtrRepOverview() {
       const hd = ContractDB.contracts;
@@ -14233,6 +14243,150 @@ function isPerpetualSoftware(softwareId) {
     function exportCtrRepByUnitXlsx() {
       if (!ctrRepByUnitExport.rows.length) return showToast('Không có dữ liệu để xuất.', 'warning');
       downloadXlsxFile(ctrRepByUnitExport.filename, ctrRepByUnitExport.header, ctrRepByUnitExport.rows);
+    }
+
+    // --- Panel 5 "Báo cáo chi tiết" — cây Hợp đồng ➜ Phụ lục/Bảo lãnh ➜ Bảo
+    // lãnh con, ĐẦY ĐỦ mọi trạng thái hiện có (không chỉ Chờ duyệt/Đã duyệt
+    // như 2 bản báo cáo xuất Excel cũ ở trên) + cột Mã gốc + lọc theo Từ
+    // khóa/Trạng thái/Công ty. Lọc ở mức Hợp đồng (còn giữ NGUYÊN cả cây bên
+    // trong khi 1 Hợp đồng đã khớp lọc) — giống cách lọc "⇄ Có Phụ lục/Bảo
+    // lãnh đã thay thế" đã có ở tab Hợp đồng, không phát sinh cơ chế lọc-cắt-
+    // cây mới. ---
+    function ctrRepDetailGuaranteeRows(g, level, out) {
+      out.push({ type: g.parentGuaranteeId ? 'BLCON' : 'BL', level, rec: g });
+      guaranteeChildrenOf(g.id).forEach(child => ctrRepDetailGuaranteeRows(child, level + 1, out));
+    }
+    // Toàn bộ dòng (HĐ + Phụ lục + Bảo lãnh mọi cấp) của 1 Hợp đồng, để vừa
+    // dùng xét lọc (có dòng nào khớp không) vừa dùng hiển thị (giữ nguyên cả
+    // cây nếu đã khớp).
+    function ctrRepDetailContractTreeRows(c) {
+      const out = [{ type: 'HD', level: 0, rec: c }];
+      const addendums = ContractDB.addendums.filter(a => a.contractId === c.id);
+      addendums.forEach(a => {
+        out.push({ type: 'PL', level: 1, rec: a });
+        ContractDB.guarantees.filter(g => g.addendumId === a.id && !g.parentGuaranteeId)
+          .forEach(g => ctrRepDetailGuaranteeRows(g, 2, out));
+      });
+      ContractDB.guarantees.filter(g => g.contractId === c.id && !g.parentGuaranteeId)
+        .forEach(g => ctrRepDetailGuaranteeRows(g, 1, out));
+      return out;
+    }
+    // Nhãn "Thuộc về" — tham chiếu CHA TRỰC TIẾP đúng 1 cấp (khác
+    // guaranteeParentRefLabel vốn leo thẳng lên tới Hợp đồng/Phụ lục gốc) —
+    // để trả lời rõ từng dòng 1: Phụ lục thuộc Hợp đồng nào, Bảo lãnh thuộc
+    // Hợp đồng/Phụ lục nào, Bảo lãnh con thuộc đúng Bảo lãnh cha nào (không
+    // gộp tắt lên tận gốc, tránh mất thông tin khi lồng nhiều cấp).
+    function ctrRepDetailDirectParentLabel(type, rec) {
+      if (type === 'HD') return '—';
+      if (type === 'PL') {
+        const c = ContractDB.contracts.find(x => x.id === rec.contractId);
+        return c ? `HĐ: ${c.code}` : '—';
+      }
+      if (type === 'BL') {
+        if (rec.addendumId) {
+          const a = ContractDB.addendums.find(x => x.id === rec.addendumId);
+          return a ? `PL: ${a.code}` : '—';
+        }
+        const c = ContractDB.contracts.find(x => x.id === rec.contractId);
+        return c ? `HĐ: ${c.code}` : '—';
+      }
+      const p = ContractDB.guarantees.find(x => x.id === rec.parentGuaranteeId);
+      return p ? `BL: ${p.code}` : '—';
+    }
+    function ctrRepDetailNodeMatches(node, search, statusSet) {
+      if (statusSet.size && !statusSet.has(node.status)) return false;
+      if (!search) return true;
+      const partner = node.counterparty || node.issuer || '';
+      return `${node.code} ${node.name} ${node.originalCode || ''} ${partner}`.toLowerCase().includes(search);
+    }
+    function onCtrRepDetailSearchInput() {
+      ctrRepDetailFilters.search = document.getElementById('ctrRepDetailSearch').value;
+      renderCtrRepDetail();
+    }
+    function onCtrRepDetailCompanyChange() {
+      ctrRepDetailFilters.companyId = document.getElementById('ctrRepDetailCompany').value;
+      renderCtrRepDetail();
+    }
+    function toggleCtrRepDetailStatus(status, checked) {
+      if (checked) ctrRepDetailFilters.statuses.add(status); else ctrRepDetailFilters.statuses.delete(status);
+      renderCtrRepDetail();
+    }
+    function clearCtrRepDetailFilters() {
+      ctrRepDetailFilters.search = '';
+      ctrRepDetailFilters.companyId = '';
+      ctrRepDetailFilters.statuses.clear();
+      document.getElementById('ctrRepDetailSearch').value = '';
+      document.getElementById('ctrRepDetailCompany').value = '';
+      document.querySelectorAll('.ctrRepDetailStatusCb').forEach(cb => cb.checked = false);
+      renderCtrRepDetail();
+    }
+    function renderCtrRepDetail() {
+      const companySelect = document.getElementById('ctrRepDetailCompany');
+      // Chỉ điền option 1 lần (giữ nguyên lựa chọn đang chọn) — render lại
+      // nhiều lần mỗi khi gõ Từ khóa không được reset mất lựa chọn Công ty.
+      if (companySelect && companySelect.options.length <= 1) {
+        companySelect.innerHTML = '<option value="">-- Tất cả Công ty --</option>' +
+          ContractDB.companies.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+      }
+      const f = ctrRepDetailFilters;
+      const search = f.search.trim().toLowerCase();
+      const statusSet = f.statuses;
+      const companyId = f.companyId ? Number(f.companyId) : null;
+
+      const matchedRows = [];
+      ContractDB.contracts
+        .filter(c => !companyId || c.companyId === companyId)
+        .sort((a, b) => (b.id || 0) - (a.id || 0))
+        .forEach(c => {
+          const treeRows = ctrRepDetailContractTreeRows(c);
+          const anyMatch = treeRows.some(r => ctrRepDetailNodeMatches(r.rec, search, statusSet));
+          if (anyMatch) matchedRows.push(...treeRows);
+        });
+
+      const TYPE_LABEL = { HD: 'Hợp đồng', PL: 'Phụ lục', BL: 'Bảo lãnh', BLCON: 'Bảo lãnh con' };
+      // Khung màu riêng theo Loại (giống màu demo đã gửi) để phân biệt rõ
+      // từng cấp ngay cả khi thụt lề ít nhìn thấy trên màn hình hẹp, cộng
+      // thêm "↳" + viền trái đậm theo cấp để thấy ngay đường phân cấp.
+      const TYPE_ROW_BG = { HD: 'bg-blue-50', PL: 'bg-indigo-50', BL: 'bg-green-50', BLCON: 'bg-amber-50' };
+      document.getElementById('ctrRepDetailBody').innerHTML = matchedRows.length ? matchedRows.map(({ type, level, rec }) => {
+        const partner = type === 'HD' ? (rec.counterparty || '—') : (rec.issuer || (type === 'PL' ? '—' : '—'));
+        const company = type === 'HD' ? companyNameById(rec.companyId) : '';
+        const dept = type === 'HD' ? rec.deptName : '';
+        const date1 = rec.contractDate || rec.addendumDate || rec.effectiveDate || '';
+        const date2 = rec.expiryDate || '';
+        const nameCell = `${level > 0 ? `<span class="text-gray-400">${'　'.repeat(level - 1)}↳</span> ` : ''}${escapeHtml(rec.name)}`;
+        return `
+        <tr class="hover:bg-gray-50 ${TYPE_ROW_BG[type] || ''}">
+          <td class="border p-2 text-[11px] font-semibold">${escapeHtml(TYPE_LABEL[type])}</td>
+          <td class="border p-2 font-mono text-[11px]">${escapeHtml(rec.code)}</td>
+          <td class="border p-2 text-[11px] text-gray-600">${escapeHtml(ctrRepDetailDirectParentLabel(type, rec))}</td>
+          <td class="border p-2 text-[11px]">${escapeHtml(rec.originalCode || '—')}</td>
+          <td class="border p-2" style="padding-left:${8 + level * 20}px; border-left:${level > 0 ? '3px solid #cbd5e1' : 'none'}">${nameCell}</td>
+          <td class="border p-2">${escapeHtml(company)}</td>
+          <td class="border p-2">${escapeHtml(dept)}</td>
+          <td class="border p-2">${escapeHtml(partner)}</td>
+          <td class="border p-2 text-right">${rec.value ? formatMoney(rec.value) : '—'}</td>
+          <td class="border p-2 text-center">${date1 ? escapeHtml(fmtDateVN(date1)) : '—'}</td>
+          <td class="border p-2 text-center">${date2 ? escapeHtml(fmtDateVN(date2)) : '—'}</td>
+          <td class="border p-2 text-center">${contractStatusBadge(rec.status)}</td>
+        </tr>`;
+      }).join('') : '<tr><td colspan="12" class="text-center p-4 text-gray-500">Không có dữ liệu khớp bộ lọc.</td></tr>';
+
+      ctrRepDetailExport = {
+        header: ['Loại', 'Mã', 'Thuộc về', 'Mã gốc', 'Tên / Nội dung', 'Công ty', 'Phòng', 'Đối tác / Đơn vị phát hành', 'Giá trị (đ)', 'Ngày ký / hiệu lực', 'Ngày hết hạn', 'Trạng thái'],
+        rows: matchedRows.map(({ type, level, rec }) => [
+          TYPE_LABEL[type], rec.code, ctrRepDetailDirectParentLabel(type, rec), rec.originalCode || '', `${'　'.repeat(level)}${rec.name}`,
+          type === 'HD' ? companyNameById(rec.companyId) : '', type === 'HD' ? rec.deptName : '',
+          type === 'HD' ? (rec.counterparty || '') : (rec.issuer || ''),
+          rec.value || 0, fmtDateVN(rec.contractDate || rec.addendumDate || rec.effectiveDate || '') || '',
+          fmtDateVN(rec.expiryDate) || '', contractStatusPlainLabel(rec.status)
+        ]),
+        filename: 'bao_cao_chi_tiet_hop_dong_bao_lanh.xlsx'
+      };
+    }
+    function exportCtrRepDetailXlsx() {
+      if (!ctrRepDetailExport.rows.length) return showToast('Không có dữ liệu để xuất.', 'warning');
+      downloadXlsxFile(ctrRepDetailExport.filename, ctrRepDetailExport.header, ctrRepDetailExport.rows);
     }
 
     // --- "Đơn vị liên quan" (Công ty + Phòng) — dùng chung cho 3 form Hợp

@@ -2735,6 +2735,7 @@
         <button id="btnCtrRepTab2" data-evt-click="switchContractReportTab" data-args='[2]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">2. Hợp đồng sắp hết hạn</button>
         <button id="btnCtrRepTab3" data-evt-click="switchContractReportTab" data-args='[3]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">3. Bảo lãnh sắp hết hạn</button>
         <button id="btnCtrRepTab4" data-evt-click="switchContractReportTab" data-args='[4]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">4. Theo Công ty/Phòng</button>
+        <button id="btnCtrRepTab5" data-evt-click="switchContractReportTab" data-args='[5]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">5. Báo cáo chi tiết</button>
       </div>
 
       <!-- Panel 1: Tổng quan -->
@@ -2818,6 +2819,47 @@
               <th class="border p-2 text-center">Số bảo lãnh</th><th class="border p-2 text-right">Tổng giá trị bảo lãnh</th>
             </tr></thead>
             <tbody id="ctrRepByUnitBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Panel 5: Báo cáo chi tiết — cây HĐ ➜ PL/BL ➜ BL con, ĐẦY ĐỦ mọi
+           trạng thái vòng đời (không chỉ Chờ duyệt/Đã duyệt) + Mã gốc, lọc
+           theo Từ khóa/Trạng thái/Công ty. -->
+      <div id="ctrRepPanel5" class="hidden space-y-3">
+        <div class="bg-gray-50 p-3 rounded border space-y-2">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <input id="ctrRepDetailSearch" type="text" data-evt-input="onCtrRepDetailSearchInput" data-args='[]' placeholder="Từ khóa: mã, tên, mã gốc, đối tác/đơn vị phát hành..." class="border p-1.5 rounded text-xs sm:col-span-2">
+            <select id="ctrRepDetailCompany" data-evt-change="onCtrRepDetailCompanyChange" data-args='[]' class="border p-1.5 rounded text-xs bg-white">
+              <option value="">-- Tất cả Công ty --</option>
+            </select>
+          </div>
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span class="text-[11px] font-semibold text-gray-500">Trạng thái:</span>
+            <label class="flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" class="ctrRepDetailStatusCb" data-evt-change="toggleCtrRepDetailStatus" data-args='["PENDING", {"__live__":"checked"}]'> Chờ duyệt</label>
+            <label class="flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" class="ctrRepDetailStatusCb" data-evt-change="toggleCtrRepDetailStatus" data-args='["APPROVED", {"__live__":"checked"}]'> Đang hiệu lực</label>
+            <label class="flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" class="ctrRepDetailStatusCb" data-evt-change="toggleCtrRepDetailStatus" data-args='["REJECTED", {"__live__":"checked"}]'> Từ chối</label>
+            <label class="flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" class="ctrRepDetailStatusCb" data-evt-change="toggleCtrRepDetailStatus" data-args='["TERMINATED", {"__live__":"checked"}]'> Đã thanh lý</label>
+            <label class="flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" class="ctrRepDetailStatusCb" data-evt-change="toggleCtrRepDetailStatus" data-args='["EXPIRED", {"__live__":"checked"}]'> Hết hạn</label>
+            <label class="flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" class="ctrRepDetailStatusCb" data-evt-change="toggleCtrRepDetailStatus" data-args='["REPLACED", {"__live__":"checked"}]'> Đã thay thế</label>
+            <label class="flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" class="ctrRepDetailStatusCb" data-evt-change="toggleCtrRepDetailStatus" data-args='["INACTIVE", {"__live__":"checked"}]'> Hết hiệu lực</label>
+            <label class="flex items-center gap-1 text-[11px] cursor-pointer"><input type="checkbox" class="ctrRepDetailStatusCb" data-evt-change="toggleCtrRepDetailStatus" data-args='["OBLIGATION_END", {"__live__":"checked"}]'> Chấm dứt nghĩa vụ bảo lãnh</label>
+            <button data-evt-click="clearCtrRepDetailFilters" data-args='[]' class="text-[11px] text-blue-600 hover:underline ml-1">Xóa lọc</button>
+          </div>
+        </div>
+        <div class="flex justify-end">
+          <button data-evt-click="exportCtrRepDetailXlsx" data-args='[]' class="btn-secondary text-xs px-3 py-1.5 rounded font-semibold">📤 Xuất Excel</button>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full border-collapse border bg-white text-xs">
+            <thead><tr class="bg-gray-100 text-left">
+              <th class="border p-2">Loại</th><th class="border p-2">Mã</th><th class="border p-2">Thuộc về</th><th class="border p-2">Mã gốc</th>
+              <th class="border p-2">Tên / Nội dung</th><th class="border p-2">Công ty</th><th class="border p-2">Phòng</th>
+              <th class="border p-2">Đối tác / Đơn vị phát hành</th><th class="border p-2 text-right">Giá trị (đ)</th>
+              <th class="border p-2 text-center">Ngày ký / hiệu lực</th><th class="border p-2 text-center">Ngày hết hạn</th>
+              <th class="border p-2 text-center">Trạng thái</th>
+            </tr></thead>
+            <tbody id="ctrRepDetailBody"></tbody>
           </table>
         </div>
       </div>
