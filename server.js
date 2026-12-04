@@ -865,9 +865,16 @@ function buildMailTransporter(emailConfig) {
         ignoreTLS: !!emailConfig.smtpIgnoreStartTls,
         // Không để 1 SMTP không phản hồi (sai host/mạng chặn) làm treo request
         // lâu — báo lỗi sớm để Admin biết cấu hình sai thay vì chờ vô thời hạn.
-        connectionTimeout: 10000,
-        greetingTimeout: 10000,
-        socketTimeout: 10000
+        // 10s cũ QUÁ NGẮN cho 1 số gateway chống spam (VD Proxmox Mail Gateway)
+        // cố ý "trì hoãn lời chào" (greeting delay) vài chục giây để lọc bot —
+        // gặp đúng gateway dạng này sẽ LUÔN báo lỗi "Timeout" dù cấu hình
+        // SSL/STARTTLS đúng 100%, dễ hiểu lầm là lỗi cấu hình. Nới lên 30s để
+        // đủ chờ qua bước trì hoãn này, vẫn đủ ngắn để báo lỗi sớm nếu thật sự
+        // sai host/mạng chặn (lúc đó là connectionTimeout 30s báo ngay, không
+        // phải chờ vô thời hạn).
+        connectionTimeout: 30000,
+        greetingTimeout: 30000,
+        socketTimeout: 30000
     });
 }
 
