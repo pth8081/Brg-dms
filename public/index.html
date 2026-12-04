@@ -510,6 +510,11 @@
               <input id="cfgEmailTestTo" type="email" placeholder="ban@congty.vn" class="w-full border p-1.5 rounded">
               <button type="button" data-evt-click="testEmailConfig" data-args='[]' class="shrink-0 btn-secondary px-3 py-1.5 rounded font-bold whitespace-nowrap">🔌 Gửi Email Thử</button>
             </div>
+            <!-- Kết quả chi tiết lần Gửi Email Thử gần nhất — khác với toast (biến
+                 mất sau 4s), ô này giữ nguyên để Admin đọc/copy khi báo lỗi cho
+                 IT: thời gian xử lý, mã lỗi, lệnh SMTP đang dở, phản hồi thô từ
+                 server (nếu có), và đúng cấu hình đã test. -->
+            <div id="cfgEmailTestResultBox" class="hidden mt-2 p-3 rounded border text-xs font-mono whitespace-pre-wrap"></div>
           </div>
           <div class="md:col-span-4 flex flex-col sm:flex-row justify-between sm:items-center gap-2 pt-1">
             <span class="text-gray-500 italic text-[11px]">Cấu hình mail hệ thống dùng để gửi email thật (thông báo duyệt tài liệu, nhắc hết hạn module Quản lý CNTT...). Cần nhập đủ Tài khoản/Mật khẩu SMTP để gửi được. "Gửi Email Thử" dùng ngay giá trị đang gõ trên form (chưa cần lưu trước) để chẩn đoán lỗi kết nối.</span>

@@ -940,6 +940,16 @@ app.post('/api/system/email-config/test', requireAuth, requireAdmin, async (req,
         smtpIgnoreStartTls: !!body.smtpIgnoreStartTls,
         senderEmail: body.senderEmail ? String(body.senderEmail).trim() : 'dms-noreply@company.com'
     };
+    // (L4b) Báo cáo lỗi chi tiết — chỉ 1 dòng err.message không đủ để tự chẩn
+    // đoán gateway nội bộ khó tính (VD Proxmox Mail Gateway: cùng 1 câu
+    // "Timeout" nhưng có thể là connectionTimeout/greetingTimeout/socketTimeout
+    // khác nhau tuỳ đã kết nối TCP được chưa). Trả thêm: elapsedMs (phân biệt
+    // "chết ngay" vs "chờ hết giờ" — tự suy ra đang timeout ở bước nào dựa vào
+    // mốc connectionTimeout 30s hiện tại), err.command (lệnh SMTP cuối cùng
+    // đang chờ phản hồi lúc lỗi — 'CONN' nghĩa là còn ở bước kết nối/bắt tay,
+    // chưa tới cả EHLO), err.response/responseCode (nguyên văn dòng phản hồi
+    // SMTP thật nếu server có trả lời), và chính cấu hình đã test để đối chiếu.
+    const startedAt = Date.now();
     try {
         const transporter = buildMailTransporter(testConfig);
         await transporter.verify();
@@ -950,16 +960,25 @@ app.post('/api/system/email-config/test', requireAuth, requireAdmin, async (req,
             html: `Đây là email thử nghiệm xác nhận cấu hình SMTP (${escapeHtmlServer(testConfig.smtpHost)}:${testConfig.smtpPort}${testConfig.smtpSecure ? ', SSL' : ''}) hoạt động đúng — gửi lúc ${new Date().toLocaleString('vi-VN')} bởi ${escapeHtmlServer(req.user.username)}.`
         });
         await writeAuditLog({ module: 'SYSTEM_CONFIG', actionType: 'TEST_EMAIL_CONFIG', status: 'SUCCESS', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: to, description: `Gửi email thử thành công qua ${testConfig.smtpHost}:${testConfig.smtpPort} tới ${to}.` });
-        res.json({ success: true });
+        res.json({ success: true, elapsedMs: Date.now() - startedAt });
     } catch (err) {
-        console.error('❌ Lỗi gửi email thử:', err.message);
-        await writeAuditLog({ module: 'SYSTEM_CONFIG', actionType: 'TEST_EMAIL_CONFIG', status: 'FAILED', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: to, description: `Gửi email thử thất bại qua ${testConfig.smtpHost}:${testConfig.smtpPort}: ${err.message}` });
+        const elapsedMs = Date.now() - startedAt;
+        console.error('❌ Lỗi gửi email thử:', err.message, { code: err.code, command: err.command, response: err.response, elapsedMs });
+        await writeAuditLog({ module: 'SYSTEM_CONFIG', actionType: 'TEST_EMAIL_CONFIG', status: 'FAILED', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: to, description: `Gửi email thử thất bại qua ${testConfig.smtpHost}:${testConfig.smtpPort} (${elapsedMs}ms, lệnh=${err.command || '—'}): ${err.message}` });
         // Trả thẳng err.message (nodemailer) cho Admin — các lỗi thường gặp với
         // gateway nội bộ: "self signed certificate"/"unable to verify the first
         // certificate" (chứng chỉ tự ký, tắt Xác thực chứng chỉ TLS để qua),
         // "ECONNREFUSED"/"ETIMEDOUT" (sai host/port hoặc firewall chặn),
         // "Invalid login"/"535" (sai tài khoản/mật khẩu SMTP).
-        res.status(400).json({ error: err.message, code: err.code || null });
+        res.status(400).json({
+            error: err.message,
+            code: err.code || null,
+            command: err.command || null,
+            response: err.response || null,
+            responseCode: err.responseCode || null,
+            elapsedMs,
+            tested: { host: testConfig.smtpHost, port: testConfig.smtpPort, secure: testConfig.smtpSecure, ignoreTLS: testConfig.smtpIgnoreStartTls, tlsRejectUnauthorized: testConfig.smtpTlsRejectUnauthorized }
+        });
     }
 });
 

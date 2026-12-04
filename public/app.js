@@ -301,6 +301,11 @@
         if (res.status === 401) showLoginScreen();
         const err = new Error((body && body.error) || `Lỗi HTTP ${res.status}`);
         err.status = res.status;
+        // Giữ nguyên toàn bộ body lỗi (không chỉ .error) — 1 số route trả thêm
+        // chi tiết chẩn đoán (VD /api/system/email-config/test trả code/
+        // command/response/elapsedMs) mà nơi gọi cần đọc tới, không chỉ hiện
+        // đúng 1 dòng message.
+        err.body = body;
         throw err;
       }
       return body;
@@ -3842,31 +3847,76 @@
     // trả thẳng lỗi SMTP thật (nodemailer) để Admin tự chẩn đoán, VD gateway
     // Postfix nội bộ dùng chứng chỉ tự ký sẽ báo rõ "self signed certificate"
     // thay vì phải đoán qua System Logs.
+    // Dòng giải thích ngắn cho từng mã lỗi/lệnh SMTP thường gặp — giúp Admin
+    // (không rành SMTP) hiểu ngay ý nghĩa thay vì phải hỏi lại.
+    function emailTestErrorHint(body) {
+      if (!body) return '';
+      if (body.command === 'CONN' && body.code === 'ETIMEDOUT' && /^Greeting/.test(body.error || '')) {
+        return 'Kết nối TCP thành công nhưng server KHÔNG gửi lời chào SMTP trong thời gian chờ — có thể do server cố ý trì hoãn lâu hơn (chống spam) hoặc sai cổng/giao thức.';
+      }
+      if (body.command === 'CONN' && body.error === 'Timeout') {
+        return 'Kết nối TCP thành công nhưng 2 bên không trao đổi được gì thêm — thường do sai cổng (VD gửi plaintext vào cổng chỉ nhận TLS, hoặc ngược lại), hoặc server cố ý im lặng.';
+      }
+      if (body.code === 'ECONNRESET' || /ECONNRESET/.test(body.error || '')) {
+        return 'Server chủ động cắt kết nối ngay sau khi nhận dữ liệu đầu tiên — thường do gửi sai kiểu mã hoá (VD gửi TLS vào cổng chỉ nhận plaintext).';
+      }
+      if (body.code === 'ECONNREFUSED' || /ECONNREFUSED/.test(body.error || '')) {
+        return 'Không có gì đang lắng nghe ở đúng host:port này — kiểm tra lại địa chỉ/cổng, hoặc firewall chặn.';
+      }
+      if (/wrong version number/i.test(body.error || '')) {
+        return 'Đã gửi gói TLS nhưng nhận lại dữ liệu không phải TLS hợp lệ — gần như chắc chắn chọn sai "Kết nối bảo mật (SSL)" so với cổng đang dùng.';
+      }
+      if (body.code === 'EAUTH' || /535|Invalid login/i.test(body.error || '')) {
+        return 'Server đã bắt tay xong, chỉ sai tài khoản/mật khẩu SMTP.';
+      }
+      return '';
+    }
     async function testEmailConfig() {
       const to = document.getElementById('cfgEmailTestTo').value.trim();
       if (!to) return showToast('Vui lòng nhập email để gửi thử!', 'warning');
       const btn = document.querySelector('[data-evt-click="testEmailConfig"]');
       const originalText = btn ? btn.innerText : '';
+      const resultBox = document.getElementById('cfgEmailTestResultBox');
       if (btn) { btn.disabled = true; btn.innerText = '⏳ Đang gửi...'; }
+      if (resultBox) resultBox.classList.add('hidden');
+      const testedCfg = {
+        smtpHost: document.getElementById('cfgSmtpHost').value.trim(),
+        smtpPort: parseInt(document.getElementById('cfgSmtpPort').value, 10) || 587,
+        smtpSecure: document.getElementById('cfgSmtpSecure').value === 'true',
+        smtpTlsRejectUnauthorized: document.getElementById('cfgSmtpTlsReject').value === 'true',
+        smtpIgnoreStartTls: document.getElementById('cfgSmtpIgnoreStartTls').checked,
+        senderEmail: document.getElementById('cfgSenderEmail').value.trim(),
+        smtpUser: document.getElementById('cfgSmtpUser').value.trim(),
+        smtpPass: document.getElementById('cfgSmtpPass').value
+      };
+      const startedAt = Date.now();
       try {
-        await apiFetch('/api/system/email-config/test', {
-          method: 'POST',
-          body: JSON.stringify({
-            to,
-            smtpHost: document.getElementById('cfgSmtpHost').value.trim(),
-            smtpPort: parseInt(document.getElementById('cfgSmtpPort').value, 10) || 587,
-            smtpSecure: document.getElementById('cfgSmtpSecure').value === 'true',
-            smtpTlsRejectUnauthorized: document.getElementById('cfgSmtpTlsReject').value === 'true',
-            smtpIgnoreStartTls: document.getElementById('cfgSmtpIgnoreStartTls').checked,
-            senderEmail: document.getElementById('cfgSenderEmail').value.trim(),
-            smtpUser: document.getElementById('cfgSmtpUser').value.trim(),
-            smtpPass: document.getElementById('cfgSmtpPass').value
-          })
-        });
+        const result = await apiFetch('/api/system/email-config/test', { method: 'POST', body: JSON.stringify({ to, ...testedCfg }) });
         showToast(`Đã gửi email thử tới ${to} thành công! Kiểm tra hộp thư để xác nhận.`, 'success');
+        if (resultBox) {
+          resultBox.className = 'mt-2 p-3 rounded border text-xs font-mono whitespace-pre-wrap bg-success-50 border-success-100 text-success-700';
+          resultBox.textContent = `✅ THÀNH CÔNG — ${testedCfg.smtpHost}:${testedCfg.smtpPort} (SSL=${testedCfg.smtpSecure ? 'Có' : 'Không'}${testedCfg.smtpIgnoreStartTls ? ', bỏ qua STARTTLS' : ''})\nThời gian: ${result && result.elapsedMs !== undefined ? result.elapsedMs : Date.now() - startedAt} ms`;
+        }
       } catch (err) {
+        const elapsedClient = Date.now() - startedAt;
+        const b = err.body || {};
         showToast(`Gửi email thử thất bại: ${err.message}`, 'danger');
+        if (resultBox) {
+          const hint = emailTestErrorHint(b);
+          const lines = [
+            `⛔ THẤT BẠI — ${testedCfg.smtpHost}:${testedCfg.smtpPort} (SSL=${testedCfg.smtpSecure ? 'Có' : 'Không'}${testedCfg.smtpIgnoreStartTls ? ', bỏ qua STARTTLS' : ''}, Xác thực chứng chỉ TLS=${testedCfg.smtpTlsRejectUnauthorized ? 'Có' : 'Không'})`,
+            `Thời gian xử lý: ${b.elapsedMs !== undefined ? b.elapsedMs : elapsedClient} ms`,
+            `Lỗi: ${err.message}`,
+            b.code ? `Mã lỗi (code): ${b.code}` : null,
+            b.command ? `Dừng ở bước (command): ${b.command}` : null,
+            (b.responseCode || b.response) ? `Phản hồi thô từ server: ${b.responseCode || ''} ${b.response || ''}`.trim() : null,
+            hint ? `→ ${hint}` : null
+          ].filter(Boolean);
+          resultBox.className = 'mt-2 p-3 rounded border text-xs font-mono whitespace-pre-wrap bg-danger-50 border-danger-100 text-danger-700';
+          resultBox.textContent = lines.join('\n');
+        }
       } finally {
+        if (resultBox) resultBox.classList.remove('hidden');
         if (btn) { btn.disabled = false; btn.innerText = originalText; }
       }
     }
