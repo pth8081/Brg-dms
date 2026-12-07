@@ -12703,7 +12703,12 @@ function isPerpetualSoftware(softwareId) {
     function renderCtrCatalogLists() {
       renderCtrCatalogList('ctrCounterpartyList', ContractDB.counterparties, 'counterparties');
       renderCtrCatalogList('ctrIssuerList', ContractDB.issuers, 'issuers');
-      document.getElementById('ctrCatalogAddBox').classList.toggle('hidden', !canManageContractCatalog());
+      const canManage = canManageContractCatalog();
+      document.getElementById('ctrCatalogAddBox').classList.toggle('hidden', !canManage);
+      // "Tải file mẫu"/"Xuất file" chỉ đọc, ai xem được tab Danh mục cũng dùng
+      // được — riêng "Nhập file" (ghi dữ liệu) ẩn giống hệt box "+ Thêm" ở
+      // trên nếu không có quyền quản lý danh mục.
+      document.querySelectorAll('.ctrCatalogImportBtn').forEach(el => el.classList.toggle('hidden', !canManage));
     }
     async function addCtrCatalogItem(type) {
       const inputId = type === 'counterparties' ? 'ctrCatalogNewCounterparty' : 'ctrCatalogNewIssuer';
@@ -12735,6 +12740,50 @@ function isPerpetualSoftware(softwareId) {
         await reloadContractData();
         renderCtrCatalogLists();
       } catch (err) { showToast(err.message, 'danger'); }
+    }
+
+    // --- Tải file mẫu / Nhập file / Xuất file cho 2 danh mục Đối tác/Đơn vị
+    // phát hành — cùng cơ chế downloadXlsxFile/readXlsxRows/
+    // resolveXlsxDuplicateAction dùng chung cho mọi màn hình nhập Excel khác
+    // trong hệ thống (Đầu mục CNTT, Tổ chức/Nhân viên License, Ngân sách).
+    // Cột "Trạng thái" cho phép round-trip Xuất → sửa → Nhập lại để BẬT/TẮT
+    // hàng loạt, không chỉ thêm mới.
+    const CTR_CATALOG_SAMPLE_NAME = { counterparties: 'Công ty TNHH Ví dụ', issuers: 'Ngân hàng TMCP Ví dụ' };
+    const CTR_CATALOG_XLSX_HEADER_KEYS = ['name', 'status'];
+    const CTR_CATALOG_XLSX_HEADER_LABELS = ['Tên', 'Trạng thái'];
+    function downloadCtrCatalogTemplate(type) {
+      downloadXlsxFile(`mau_danh_muc_${type}.xlsx`, CTR_CATALOG_XLSX_HEADER_LABELS, [
+        [CTR_CATALOG_SAMPLE_NAME[type], 'Đang dùng']
+      ]);
+    }
+    function exportCtrCatalogXlsx(type) {
+      const items = type === 'counterparties' ? ContractDB.counterparties : ContractDB.issuers;
+      const rows = items.map(it => [it.name, it.active ? 'Đang dùng' : 'Ngừng dùng']);
+      downloadXlsxFile(`danh_muc_${type}_export_${Date.now()}.xlsx`, CTR_CATALOG_XLSX_HEADER_LABELS, rows);
+    }
+    async function importCtrCatalogXlsx(type, e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const rows = await readXlsxRows(file, CTR_CATALOG_XLSX_HEADER_KEYS, CTR_CATALOG_XLSX_HEADER_LABELS);
+        const payload = rows
+          .map(r => ({ name: (r.name || '').trim(), active: String(r.status || '').trim().toLowerCase() !== 'ngừng dùng' }))
+          .filter(r => r.name);
+        if (!payload.length) return showToast('File không có dữ liệu hợp lệ.', 'warning');
+        let result = await apiFetch(`/api/contracts/${type}/import`, { method: 'POST', body: JSON.stringify({ rows: payload }) });
+        if (result.needsConfirmation) {
+          const duplicateAction = await resolveXlsxDuplicateAction(result.duplicateCount, result.duplicateLabels);
+          if (!duplicateAction) { e.target.value = ''; return; }
+          result = await apiFetch(`/api/contracts/${type}/import`, { method: 'POST', body: JSON.stringify({ rows: payload, duplicateAction }) });
+        }
+        showToast(`Đã thêm ${result.created} mục mới${result.updated ? `, cập nhật ${result.updated}` : ''}${result.skipped ? `, bỏ qua ${result.skipped} dòng trùng` : ''}.`, 'success');
+        reportImportErrors(result.errors);
+        await reloadContractData();
+        renderCtrCatalogLists();
+      } catch (err) {
+        showToast(err.message || 'Không thể nhập file Excel.', 'danger');
+      }
+      e.target.value = '';
     }
 
     // --- Tab "🔗 Đơn vị liên quan" (CHỈ Admin — sửa quyền user bắt buộc cần

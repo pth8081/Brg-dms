@@ -2887,11 +2887,29 @@
       </div>
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div class="bg-white border rounded-xl p-3">
-          <div class="font-bold text-sm text-gray-700 mb-2">🤝 Đối tác <span class="text-gray-400 font-normal">(dùng cho Hợp đồng)</span></div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="font-bold text-sm text-gray-700">🤝 Đối tác <span class="text-gray-400 font-normal">(dùng cho Hợp đồng)</span></div>
+            <div class="flex flex-wrap gap-1.5 text-[11px]">
+              <button data-evt-click="downloadCtrCatalogTemplate" data-args='["counterparties"]' class="btn-secondary px-2 py-1 rounded font-semibold whitespace-nowrap">📄 Tải file mẫu</button>
+              <label class="ctrCatalogImportBtn btn-secondary px-2 py-1 rounded font-semibold cursor-pointer whitespace-nowrap">
+                📥 Nhập file <input type="file" accept=".xlsx" data-evt-change="importCtrCatalogXlsx" data-args='["counterparties", {"__live__":"event"}]' class="hidden">
+              </label>
+              <button data-evt-click="exportCtrCatalogXlsx" data-args='["counterparties"]' class="btn-secondary px-2 py-1 rounded font-semibold whitespace-nowrap">📤 Xuất file</button>
+            </div>
+          </div>
           <div id="ctrCounterpartyList"></div>
         </div>
         <div class="bg-white border rounded-xl p-3">
-          <div class="font-bold text-sm text-gray-700 mb-2">🏦 Đơn vị phát hành <span class="text-gray-400 font-normal">(dùng cho Bảo lãnh)</span></div>
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <div class="font-bold text-sm text-gray-700">🏦 Đơn vị phát hành <span class="text-gray-400 font-normal">(dùng cho Bảo lãnh)</span></div>
+            <div class="flex flex-wrap gap-1.5 text-[11px]">
+              <button data-evt-click="downloadCtrCatalogTemplate" data-args='["issuers"]' class="btn-secondary px-2 py-1 rounded font-semibold whitespace-nowrap">📄 Tải file mẫu</button>
+              <label class="ctrCatalogImportBtn btn-secondary px-2 py-1 rounded font-semibold cursor-pointer whitespace-nowrap">
+                📥 Nhập file <input type="file" accept=".xlsx" data-evt-change="importCtrCatalogXlsx" data-args='["issuers", {"__live__":"event"}]' class="hidden">
+              </label>
+              <button data-evt-click="exportCtrCatalogXlsx" data-args='["issuers"]' class="btn-secondary px-2 py-1 rounded font-semibold whitespace-nowrap">📤 Xuất file</button>
+            </div>
+          </div>
           <div id="ctrIssuerList"></div>
         </div>
       </div>
