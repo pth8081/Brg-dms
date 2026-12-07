@@ -10199,6 +10199,69 @@ function registerContractCatalog(entityPath, table, entityLabel) {
             res.status(500).json({ error: 'Đã xảy ra lỗi hệ thống, vui lòng thử lại sau.' });
         }
     });
+    // Nhập hàng loạt từ file Excel (.xlsx) — client tự đọc file bằng ExcelJS
+    // rồi gửi lên mảng JSON đã parse (server không nhận file thô), giống hệt
+    // cơ chế import Đầu mục CNTT/Tổ chức-Nhân viên License/Ngân sách. Đối
+    // chiếu trùng theo TÊN (không phân biệt hoa/thường) — khóa tự nhiên duy
+    // nhất của danh mục này. Cột "Trạng thái" cho phép round-trip Xuất → sửa
+    // → Nhập lại để bật/tắt hàng loạt, không chỉ thêm mới.
+    app.post(`/api/contracts/${entityPath}/import`, requireAuth, requireContractCatalogManagerOrAdmin, async (req, res) => {
+        try {
+            const rows = Array.isArray(req.body && req.body.rows) ? req.body.rows.slice(0, 2000) : [];
+            if (rows.length === 0) return res.status(400).json({ error: 'File không có dữ liệu hợp lệ.' });
+            const duplicateAction = ['overwrite', 'skip'].includes(req.body && req.body.duplicateAction) ? req.body.duplicateAction : null;
+
+            const [existing] = await pool.query(`SELECT id, name, active FROM ${table}`);
+            const existingByName = new Map(existing.map(it => [it.name.trim().toLowerCase(), it]));
+
+            const errors = [];
+            const plannedCreates = [];
+            const plannedUpdates = []; // { id, active }
+            const duplicateLabels = [];
+            const seenInFile = new Map();
+
+            rows.forEach((r, i) => {
+                const rowNo = i + 2;
+                const name = String((r && r.name) || '').trim();
+                if (!name) { errors.push(`Dòng ${rowNo}: thiếu tên ${entityLabel}.`); return; }
+                const active = r && r.active !== false;
+                const key = name.toLowerCase();
+                if (seenInFile.has(key)) {
+                    errors.push(`Dòng ${rowNo}: [${name}] bị trùng với dòng ${seenInFile.get(key)} trong cùng file này.`);
+                    return;
+                }
+                seenInFile.set(key, rowNo);
+                const found = existingByName.get(key);
+                if (found) {
+                    duplicateLabels.push(name);
+                    if (duplicateAction === 'overwrite') plannedUpdates.push({ id: found.id, active });
+                } else {
+                    plannedCreates.push({ name, active });
+                }
+            });
+
+            if (duplicateLabels.length > 0 && !duplicateAction) {
+                return res.json({ needsConfirmation: true, duplicateCount: duplicateLabels.length, duplicateLabels });
+            }
+
+            const now = new Date().toLocaleString('vi-VN');
+            for (const { name, active } of plannedCreates) {
+                await pool.query(`INSERT INTO ${table} (name, active, created_by, created_at) VALUES (?, ?, ?, ?)`, [name, active ? 1 : 0, req.user.username, now]);
+            }
+            for (const { id, active } of plannedUpdates) {
+                await pool.query(`UPDATE ${table} SET active = ? WHERE id = ?`, [active ? 1 : 0, id]);
+            }
+            const created = plannedCreates.length;
+            const updated = plannedUpdates.length;
+            const skipped = duplicateAction === 'skip' ? duplicateLabels.length : 0;
+
+            await writeAuditLog({ module: 'CONTRACT', actionType: `IMPORT_${entityPath.toUpperCase()}`, status: errors.length ? 'PARTIAL' : 'SUCCESS', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: `Danh mục ${entityLabel}`, description: `Nhập Excel: ${created} mục mới, ${updated} cập nhật, ${skipped} bỏ qua (trùng), ${errors.length} lỗi.` });
+            res.json({ success: true, created, updated, skipped, errors });
+        } catch (err) {
+            console.error(`❌ Lỗi nhập Excel danh mục ${entityLabel}:`, err.message);
+            res.status(500).json({ error: 'Đã xảy ra lỗi hệ thống, vui lòng thử lại sau.' });
+        }
+    });
 }
 registerContractCatalog('counterparties', 'ctr_counterparties', 'Đối tác');
 registerContractCatalog('issuers', 'ctr_issuers', 'Đơn vị phát hành');
