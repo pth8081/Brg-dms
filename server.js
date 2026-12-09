@@ -885,6 +885,20 @@ function buildMailTransporter(emailConfig) {
 // IT_ASSETS để tương thích ngược) chứ không cố định, để Admin lọc log đúng
 // tính năng khi tra cứu (L7: trước đây mọi lời gọi đều bị gắn nhãn IT_ASSETS
 // kể cả email thông báo duyệt tài liệu của module Docs).
+// (L4c) Chuỗi mô tả chi tiết lỗi SMTP dùng CHUNG cho cả gửi email thật
+// (sendRealEmail, ghi vào Log Hệ Thống) lẫn "Gửi Email Thử" (chỉ hiện ngay
+// trên form, xem /api/system/email-config/test) — trước đây Log Hệ Thống
+// chỉ ghi đúng 1 chữ err.message (VD "Timeout") nên không tự chẩn đoán được
+// y hệt vấn đề gặp phải khi dò qua "Gửi Email Thử"; nay cả 2 nơi đều cho
+// cùng 1 mức chi tiết: thời gian xử lý, mã lỗi, bước SMTP (command) đang dở,
+// phản hồi thô từ server nếu có.
+function emailErrorDetail(err, elapsedMs) {
+    const parts = [`${elapsedMs}ms`];
+    if (err.code) parts.push(`code=${err.code}`);
+    if (err.command) parts.push(`command=${err.command}`);
+    if (err.responseCode || err.response) parts.push(`response=${err.responseCode || ''} ${err.response || ''}`.trim());
+    return parts.join(', ');
+}
 async function sendRealEmail(to, subject, html, { module = 'IT_ASSETS', actionPrefix = 'SEND_EMAIL' } = {}) {
     if (!to) return { skipped: true };
     const emailConfig = await getEmailConfig();
@@ -892,14 +906,16 @@ async function sendRealEmail(to, subject, html, { module = 'IT_ASSETS', actionPr
         await writeAuditLog({ module, actionType: `${actionPrefix}_SKIPPED`, status: 'FAILED', targetObject: to, description: `Email "${subject}" tới ${to} bị bỏ qua vì cấu hình SMTP đang tắt.` });
         return { skipped: true };
     }
+    const startedAt = Date.now();
     try {
         const transporter = buildMailTransporter(emailConfig);
         await transporter.sendMail({ from: emailConfig.senderEmail || 'dms-noreply@company.com', to, subject, html });
-        await writeAuditLog({ module, actionType: `${actionPrefix}_SUCCESS`, status: 'SUCCESS', targetObject: to, description: `Đã gửi email "${subject}" tới ${to}.` });
+        await writeAuditLog({ module, actionType: `${actionPrefix}_SUCCESS`, status: 'SUCCESS', targetObject: to, description: `Đã gửi email "${subject}" tới ${to} (${Date.now() - startedAt}ms).` });
         return { success: true };
     } catch (err) {
-        console.error(`❌ Lỗi gửi email tới ${to}:`, err.message);
-        await writeAuditLog({ module, actionType: `${actionPrefix}_FAILED`, status: 'FAILED', targetObject: to, description: `Gửi email "${subject}" tới ${to} thất bại: ${err.message}` });
+        const elapsedMs = Date.now() - startedAt;
+        console.error(`❌ Lỗi gửi email tới ${to}:`, err.message, { code: err.code, command: err.command, response: err.response, elapsedMs });
+        await writeAuditLog({ module, actionType: `${actionPrefix}_FAILED`, status: 'FAILED', targetObject: to, description: `Gửi email "${subject}" tới ${to} thất bại qua ${emailConfig.smtpHost}:${emailConfig.smtpPort} (SSL=${emailConfig.smtpSecure ? 'Có' : 'Không'}): ${err.message} [${emailErrorDetail(err, elapsedMs)}]` });
         return { success: false, error: err.message };
     }
 }
@@ -964,7 +980,7 @@ app.post('/api/system/email-config/test', requireAuth, requireAdmin, async (req,
     } catch (err) {
         const elapsedMs = Date.now() - startedAt;
         console.error('❌ Lỗi gửi email thử:', err.message, { code: err.code, command: err.command, response: err.response, elapsedMs });
-        await writeAuditLog({ module: 'SYSTEM_CONFIG', actionType: 'TEST_EMAIL_CONFIG', status: 'FAILED', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: to, description: `Gửi email thử thất bại qua ${testConfig.smtpHost}:${testConfig.smtpPort} (${elapsedMs}ms, lệnh=${err.command || '—'}): ${err.message}` });
+        await writeAuditLog({ module: 'SYSTEM_CONFIG', actionType: 'TEST_EMAIL_CONFIG', status: 'FAILED', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: to, description: `Gửi email thử thất bại qua ${testConfig.smtpHost}:${testConfig.smtpPort} (SSL=${testConfig.smtpSecure ? 'Có' : 'Không'}): ${err.message} [${emailErrorDetail(err, elapsedMs)}]` });
         // Trả thẳng err.message (nodemailer) cho Admin — các lỗi thường gặp với
         // gateway nội bộ: "self signed certificate"/"unable to verify the first
         // certificate" (chứng chỉ tự ký, tắt Xác thực chứng chỉ TLS để qua),
