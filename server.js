@@ -255,6 +255,12 @@ async function ensureSchemaMigrations() {
     await ensureColumnExists('lic_purchase_registrations', 'correction_reason', 'VARCHAR(500) NULL DEFAULT NULL');
     await ensureColumnExists('lic_purchase_registrations', 'correction_requested_by', 'VARCHAR(100) NULL DEFAULT NULL');
     await ensureColumnExists('lic_purchase_registrations', 'correction_requested_at', 'VARCHAR(100) NULL DEFAULT NULL');
+    // "Phát hành" tài liệu — bước RIÊNG sau khi đã Duyệt xong, để phòng ban
+    // khác chỉ xem được khi tài liệu ĐƯỢC CHỦ ĐỘNG phát hành (không tự động
+    // mở ngay khi duyệt xong), xem quyền viewPublishedAll/viewPublishedDepts.
+    await ensureColumnExists('docs', 'published', 'TINYINT(1) NOT NULL DEFAULT 0');
+    await ensureColumnExists('docs', 'published_by', 'VARCHAR(100) NULL DEFAULT NULL');
+    await ensureColumnExists('docs', 'published_at', 'VARCHAR(100) NULL DEFAULT NULL');
     // Bảng cấu hình mới (docUploadConfig/contractUploadConfig) BẮT BUỘC phải
     // có sẵn dòng version trong sync_versions TRƯỚC lần lưu đầu tiên — nếu
     // không, baseVersion phía client sẽ là "chưa có" (undefined) trong khi
@@ -442,6 +448,17 @@ function canViewDocRow(user, doc, deptWorkflows) {
     if (doc.status === 'APPROVED') {
         if (user.perms.viewApprovedAll) return true;
         if (user.perms.viewApprovedDepts && user.perms.viewApprovedDepts.includes(doc.dept)) return true;
+        // "Phát hành" — quyền RIÊNG, tách biệt hoàn toàn với "Xem Đã Duyệt" ở
+        // trên. CỐ Ý chỉ áp dụng khi tài liệu ĐÃ ĐƯỢC CHỦ ĐỘNG phát hành
+        // (doc.published) — Đã Duyệt xong KHÔNG tự động mở quyền xem này,
+        // phải có người bấm "Phát hành" riêng (xem publishDoc ở app.js/route
+        // POST /api/docs/:id/publish) mới tính. Chỉ CỘNG THÊM phạm vi xem
+        // (OR với viewApprovedAll/Depts phía trên), không thay thế/thu hẹp
+        // quyền đã cấp từ trước.
+        if (doc.published) {
+            if (user.perms.viewPublishedAll) return true;
+            if (user.perms.viewPublishedDepts && user.perms.viewPublishedDepts.includes(doc.dept)) return true;
+        }
     } else {
         if (user.perms.viewDraftAll) return true;
         if (user.perms.viewDraftDepts && user.perms.viewDraftDepts.includes(doc.dept)) return true;
@@ -2072,7 +2089,7 @@ app.get('/api/bootstrap', requireAuth, async (req, res) => {
         const [docs] = await pool.query(
             `SELECT id, code, title, ver, dept, cat, summary, file_name, file_type, created_by,
                     creator_username, created_at, workflow_id, current_step_order, status, history,
-                    doc_group_id, version_no
+                    doc_group_id, version_no, published, published_by, published_at
              FROM docs WHERE deleted_at IS NULL ORDER BY id DESC`
         );
         const [workflows] = await pool.query('SELECT * FROM workflows');
@@ -2156,7 +2173,10 @@ app.get('/api/bootstrap', requireAuth, async (req, res) => {
                 status: d.status,
                 history: typeof d.history === 'string' ? JSON.parse(d.history || '[]') : d.history,
                 docGroupId: d.doc_group_id,
-                versionNo: d.version_no
+                versionNo: d.version_no,
+                published: !!d.published,
+                publishedBy: d.published_by,
+                publishedAt: d.published_at
             })),
             workflows: workflows.map(w => ({ ...w, steps: typeof w.steps === 'string' ? JSON.parse(w.steps || '[]') : w.steps })),
             deptWorkflows: configMap.deptWorkflows || {},
@@ -2395,6 +2415,64 @@ app.post('/api/docs/:id/notify-next-approver', requireAuth, notifyLimiter, async
         res.json({ success: true, notified: !!result.success });
     } catch (err) {
         console.error('❌ Lỗi gửi email thông báo duyệt tài liệu:', err.message);
+        res.status(500).json({ error: 'Đã xảy ra lỗi hệ thống, vui lòng thử lại sau.' });
+    }
+});
+
+// --- "Phát hành" tài liệu — bước RIÊNG sau khi Đã Duyệt xong, để phòng ban
+// KHÁC chỉ xem được tài liệu khi nó được CHỦ ĐỘNG phát hành (không tự động
+// mở ngay khi duyệt xong — khác hẳn quyền "Xem Đã Duyệt" vốn xem được MỌI
+// tài liệu Đã Duyệt của phòng ban được cấp, bất kể đã phát hành hay chưa).
+// Xem quyền viewPublishedAll/viewPublishedDepts ở canViewDocRow().
+// Ai được phát hành: Admin, hoặc bất kỳ ai nằm trong danh sách người duyệt
+// của quy trình đúng phòng ban tài liệu đó (coi cả chuỗi duyệt cùng chịu
+// trách nhiệm phát hành, không giới hạn cứng đúng người duyệt bước cuối).
+function canPublishDoc(user, doc, deptWorkflows) {
+    if (user.perms.admin) return true;
+    const cfg = deptWorkflows[doc.dept];
+    if (!cfg || !cfg.approvers) return false;
+    return Object.values(cfg.approvers).includes(user.username);
+}
+app.post('/api/docs/:id/publish', requireAuth, async (req, res) => {
+    try {
+        const { id } = req.params;
+        const [rows] = await pool.query('SELECT * FROM docs WHERE id = ? AND deleted_at IS NULL', [id]);
+        const doc = rows[0];
+        if (!doc) return res.status(404).json({ error: 'Không tìm thấy tài liệu.' });
+        const [cfgRows] = await pool.query("SELECT config_value FROM app_configs WHERE config_key = 'deptWorkflows'");
+        const deptWorkflows = cfgRows[0]
+            ? (typeof cfgRows[0].config_value === 'string' ? JSON.parse(cfgRows[0].config_value) : cfgRows[0].config_value)
+            : {};
+        if (!canPublishDoc(req.user, doc, deptWorkflows)) {
+            return res.status(403).json({ error: 'Bạn không có quyền phát hành tài liệu này.' });
+        }
+        if (doc.status !== 'APPROVED') {
+            return res.status(400).json({ error: 'Chỉ phát hành được tài liệu đã duyệt xong.' });
+        }
+        if (doc.published) return res.status(400).json({ error: 'Tài liệu này đã được phát hành rồi.' });
+        const now = new Date().toLocaleString('vi-VN');
+        await pool.query('UPDATE docs SET published = 1, published_by = ?, published_at = ? WHERE id = ?', [req.user.username, now, doc.id]);
+        await writeAuditLog({ module: 'INTERACTION', actionType: 'PUBLISH_DOC', status: 'SUCCESS', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: doc.code, description: `Phát hành tài liệu ${doc.code} — ${doc.title}, phòng ban khác có quyền "Xem Phát hành" nay xem được.` });
+        res.json({ success: true });
+    } catch (err) {
+        console.error('❌ Lỗi phát hành tài liệu:', err.message);
+        res.status(500).json({ error: 'Đã xảy ra lỗi hệ thống, vui lòng thử lại sau.' });
+    }
+});
+// Thu hồi phát hành — chỉ Admin, dùng khi phát hành nhầm/cần rút lại; tài
+// liệu quay về đúng hiện trạng "Đã Duyệt" như trước khi phát hành.
+app.post('/api/docs/:id/unpublish', requireAuth, requireAdmin, async (req, res) => {
+    try {
+        const { id } = req.params;
+        const [rows] = await pool.query('SELECT * FROM docs WHERE id = ? AND deleted_at IS NULL', [id]);
+        const doc = rows[0];
+        if (!doc) return res.status(404).json({ error: 'Không tìm thấy tài liệu.' });
+        if (!doc.published) return res.status(400).json({ error: 'Tài liệu này chưa được phát hành.' });
+        await pool.query('UPDATE docs SET published = 0, published_by = NULL, published_at = NULL WHERE id = ?', [doc.id]);
+        await writeAuditLog({ module: 'INTERACTION', actionType: 'UNPUBLISH_DOC', status: 'SUCCESS', username: req.user.username, fullName: req.user.name, ip: req.ip, targetObject: doc.code, description: `Thu hồi phát hành tài liệu ${doc.code} — ${doc.title}.` });
+        res.json({ success: true });
+    } catch (err) {
+        console.error('❌ Lỗi thu hồi phát hành tài liệu:', err.message);
         res.status(500).json({ error: 'Đã xảy ra lỗi hệ thống, vui lòng thử lại sau.' });
     }
 });
