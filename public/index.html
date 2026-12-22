@@ -5152,6 +5152,19 @@
     </div>
   </div>
 
+  <div id="groupMembersModal" class="fixed inset-0 bg-black/50 flex items-center justify-center hidden z-[65] p-4">
+    <div class="bg-white rounded-lg shadow-xl w-full max-w-lg max-h-[85vh] flex flex-col">
+      <div class="p-4 border-b flex justify-between items-center flex-none">
+        <h3 id="groupMembersModalTitle" class="font-bold text-gray-900 text-base">👥 Thành viên nhóm</h3>
+        <button type="button" data-evt-click="closeGroupMembersModal" data-args='[]' class="text-gray-500 font-bold hover:text-gray-700 text-lg">✕</button>
+      </div>
+      <div id="groupMembersList" class="p-2 overflow-y-auto flex-1 space-y-0.5"></div>
+      <div class="flex justify-end gap-2 p-3 border-t flex-none">
+        <button type="button" data-evt-click="closeGroupMembersModal" data-args='[]' class="bg-gray-400 text-white px-4 py-2 rounded text-xs font-bold">Đóng</button>
+      </div>
+    </div>
+  </div>
+
   <script src="/app.min.js"></script>
 </body>
 </html>

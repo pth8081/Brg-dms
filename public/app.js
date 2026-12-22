@@ -3208,7 +3208,7 @@
         return `<div class="bg-white border rounded-lg p-3 space-y-1.5">
           <div class="flex justify-between items-start gap-2">
             <h4 class="font-bold text-sm text-gray-800">${escapeHtml(g.name)}</h4>
-            <span class="text-[10px] text-gray-400 whitespace-nowrap">${memberCount} người</span>
+            <button ${dc('openGroupMembersModal', g.id)} class="text-[10px] text-blue-600 hover:underline font-semibold whitespace-nowrap" title="Xem danh sách thành viên">${memberCount} người 👁️</button>
           </div>
           <div class="flex flex-wrap gap-1">${permsSummaryBadgesHtml(g.perms || {})}</div>
           <div class="flex gap-1.5 pt-1 border-t text-xs">
@@ -3218,6 +3218,45 @@
           </div>
         </div>`;
       }).join('');
+    }
+
+    // Xem danh sách thành viên hiện tại của 1 Nhóm Quyền — trước đây chỉ hiện
+    // được SỐ LƯỢNG ("N người") trên thẻ nhóm, không có chỗ xem/gỡ AI đang ở
+    // trong đó (phải tự dò trong bảng người dùng bên dưới). Cho gỡ thẳng khỏi
+    // nhóm ngay tại đây (chỉ xóa permissionGroupId, không đụng perms riêng
+    // hay xóa tài khoản) để khỏi phải tìm lại đúng user đó trong bảng dài.
+    let groupMembersModalGroupId = null;
+    function openGroupMembersModal(groupId) {
+      groupMembersModalGroupId = groupId;
+      const g = DB.permissionGroups.find(x => x.id === groupId);
+      document.getElementById('groupMembersModalTitle').textContent = `👥 Thành viên nhóm "${g ? g.name : ''}"`;
+      renderGroupMembersList();
+      document.getElementById('groupMembersModal').classList.remove('hidden');
+    }
+    function closeGroupMembersModal() { document.getElementById('groupMembersModal').classList.add('hidden'); }
+    function renderGroupMembersList() {
+      const list = document.getElementById('groupMembersList');
+      const members = DB.users.filter(u => u.permissionGroupId === groupMembersModalGroupId);
+      list.innerHTML = members.length ? members.map(u => `
+        <div class="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-gray-50 text-xs">
+          <span class="font-mono font-bold text-blue-900">${escapeHtml(u.username)}</span>
+          <span class="font-semibold">${escapeHtml(u.name)}</span>
+          <span class="text-gray-400">${escapeHtml(u.dept || '')}</span>
+          <button ${dc('removeUserFromGroup', u.id)} class="ml-auto text-red-600 hover:underline font-semibold whitespace-nowrap">Gỡ khỏi nhóm</button>
+        </div>`).join('') : '<p class="text-xs text-gray-400 italic text-center p-3">Nhóm này chưa có thành viên nào.</p>';
+    }
+    async function removeUserFromGroup(userId) {
+      const u = DB.users.find(x => x.id === userId);
+      if (!u) return;
+      const ok = await showConfirm({ title: 'Gỡ khỏi nhóm', message: `Gỡ "${u.name}" (${u.username}) khỏi nhóm quyền này? Tài khoản vẫn giữ nguyên, chỉ không còn áp dụng quyền theo nhóm nữa.` });
+      if (!ok) return;
+      const prevUsers = DB.users;
+      DB.users = DB.users.map(x => x.id === userId ? { ...x, permissionGroupId: null } : x);
+      const okSync = await syncStorage('users');
+      if (!okSync) { DB.users = prevUsers; return; }
+      showToast(`Đã gỡ "${u.name}" khỏi nhóm.`, 'success');
+      renderGroupMembersList();
+      renderPermissionGroupList();
     }
 
     function openPermissionGroupModal(editId) {
