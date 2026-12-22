@@ -1018,6 +1018,37 @@ function escapeHtmlServer(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+// (FIX) So sánh sâu, KHÔNG phụ thuộc thứ tự thuộc tính object — dùng thay cho
+// JSON.stringify(a) !== JSON.stringify(b) ở MỌI chỗ đối chiếu 1 giá trị gửi
+// từ client với 1 giá trị vừa đọc lại từ cột kiểu JSON thật của MySQL (VD
+// docs.history). MySQL (khác MariaDB) KHÔNG đảm bảo giữ nguyên thứ tự khóa
+// object khi lưu/đọc lại cột JSON — document hoàn toàn giống hệt về nội dung
+// có thể đọc lại với thứ tự khóa khác thứ tự lúc client gửi lên, khiến
+// JSON.stringify(a) !== JSON.stringify(b) dù a và b có nghĩa y hệt nhau.
+// Bug thật đã gặp: duyệt 1 tài liệu PENDING bị báo "Dữ liệu duyệt tài liệu
+// [...] không hợp lệ" cho một tài liệu KHÁC đã Đã Duyệt từ trước, hoàn toàn
+// không bị đụng tới trong cùng lượt đồng bộ — vì lịch sử (history) của tài
+// liệu đó đọc lại từ MySQL có thứ tự khóa khác bản client đang giữ, bị chấm
+// là "đã đổi" (workflowChanged) một cách sai lệch. Mảng vẫn so sánh ĐÚNG thứ
+// tự phần tử (thứ tự các lượt duyệt trong history có ý nghĩa, không được đảo).
+function deepEqual(a, b) {
+    if (a === b) return true;
+    if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+    if (Array.isArray(a) !== Array.isArray(b)) return false;
+    if (Array.isArray(a)) {
+        if (a.length !== b.length) return false;
+        for (let i = 0; i < a.length; i++) if (!deepEqual(a[i], b[i])) return false;
+        return true;
+    }
+    const keysA = Object.keys(a), keysB = Object.keys(b);
+    if (keysA.length !== keysB.length) return false;
+    for (const key of keysA) {
+        if (!Object.prototype.hasOwnProperty.call(b, key)) return false;
+        if (!deepEqual(a[key], b[key])) return false;
+    }
+    return true;
+}
+
 async function getItReminderConfig() {
     const [rows] = await pool.query("SELECT config_value FROM app_configs WHERE config_key = 'itReminderConfig'");
     const raw = rows[0] ? (typeof rows[0].config_value === 'string' ? JSON.parse(rows[0].config_value) : rows[0].config_value) : {};
@@ -3125,7 +3156,7 @@ app.post('/api/sync/:table', requireAuth, async (req, res, next) => {
                     return { ok: false, error: `Dữ liệu duyệt tài liệu [${existingDoc.code}] không hợp lệ.` };
                 }
                 for (let i = 0; i < existingHistory.length; i++) {
-                    if (JSON.stringify(newHistory[i]) !== JSON.stringify(existingHistory[i])) {
+                    if (!deepEqual(newHistory[i], existingHistory[i])) {
                         return { ok: false, error: `Không được sửa lịch sử duyệt đã có của tài liệu [${existingDoc.code}].` };
                     }
                 }
@@ -3191,7 +3222,7 @@ app.post('/api/sync/:table', requireAuth, async (req, res, next) => {
                     existing.dept !== d.dept || existing.cat !== d.cat || existing.summary !== d.summary ||
                     existing.file_name !== d.fileName || existing.file_type !== d.fileType;
                 const workflowChanged = existing.status !== d.status || existing.current_step_order !== d.currentStepOrder ||
-                    JSON.stringify(existingHistory) !== JSON.stringify(d.history || []);
+                    !deepEqual(existingHistory, d.history || []);
 
                 if (!metadataChanged && !workflowChanged) continue; // không đổi gì, bỏ qua
 
@@ -3221,7 +3252,7 @@ app.post('/api/sync/:table', requireAuth, async (req, res, next) => {
                     return res.status(400).json({ error: `Dữ liệu duyệt tài liệu [${d.code}] không hợp lệ.` });
                 }
                 for (let i = 0; i < existingHistory.length; i++) {
-                    if (JSON.stringify(newHistoryRawInput[i]) !== JSON.stringify(existingHistory[i])) {
+                    if (!deepEqual(newHistoryRawInput[i], existingHistory[i])) {
                         return res.status(400).json({ error: `Không được sửa lịch sử duyệt đã có của tài liệu [${d.code}].` });
                     }
                 }
