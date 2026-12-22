@@ -1640,6 +1640,10 @@
       if (doc.status === 'APPROVED') {
         if (user.perms?.viewApprovedAll) return true;
         if (user.perms?.viewApprovedDepts && user.perms.viewApprovedDepts.includes(doc.dept)) return true;
+        if (doc.published) {
+          if (user.perms?.viewPublishedAll) return true;
+          if (user.perms?.viewPublishedDepts && user.perms.viewPublishedDepts.includes(doc.dept)) return true;
+        }
       } else {
         if (user.perms?.viewDraftAll) return true;
         if (user.perms?.viewDraftDepts && user.perms.viewDraftDepts.includes(doc.dept)) return true;
@@ -1668,6 +1672,17 @@
       const deptConfig = DB.deptWorkflows[doc.dept];
       if (!deptConfig || !deptConfig.approvers) return false;
       return deptConfig.approvers[doc.currentStepOrder] === user.username;
+    }
+
+    // "Phát hành" — ai được phát hành 1 tài liệu Đã Duyệt: Admin, hoặc bất kỳ
+    // ai nằm trong danh sách người duyệt (ở bất kỳ bước nào) của quy trình
+    // đúng phòng ban tài liệu đó — mirror đúng canPublishDoc() ở server.js.
+    function canUserPublishDoc(user, doc) {
+      if (!user || !doc || doc.status !== 'APPROVED' || doc.published) return false;
+      if (user.perms?.admin) return true;
+      const deptConfig = DB.deptWorkflows[doc.dept];
+      if (!deptConfig || !deptConfig.approvers) return false;
+      return Object.values(deptConfig.approvers).includes(user.username);
     }
 
     function onDocFileChange() {
@@ -1913,16 +1928,66 @@
         return;
       }
       logSystemAction('INTERACTION', 'REJECT_DOC', `Từ chối tài liệu ${doc.code}. Lý do: ${reason}`, 'SUCCESS', doc.code);
-      showToast('Đã trả về tài liệu!', 'warning');
+      showToast('Đã từ chối tài liệu!', 'warning');
+      renderDocs();
+    }
+
+    // "Phát hành" — bước RIÊNG sau khi Đã Duyệt, để phòng ban khác chỉ xem
+    // được khi tài liệu ĐƯỢC CHỦ ĐỘNG phát hành (quyền viewPublishedAll/
+    // viewPublishedDepts, tách biệt hoàn toàn với "Xem Đã Duyệt"). Đi qua 2
+    // API riêng POST /api/docs/:id/publish|unpublish (không qua
+    // syncStorage('docs')) vì đây không phải bước trong state machine duyệt
+    // (validateWorkflowTransition ở server.js), chỉ là 1 cờ bật/tắt đơn giản.
+    async function publishDoc(docId) {
+      const doc = DB.docs.find(d => d.id === docId);
+      if (!doc) return;
+      const ok = await showConfirm({
+        title: 'Phát hành tài liệu',
+        message: `Phát hành tài liệu [${doc.code}] — phòng ban khác có quyền "Xem Phát hành" sẽ xem được tài liệu này. Tiếp tục?`
+      });
+      if (!ok) return;
+      try {
+        await apiFetch(`/api/docs/${docId}/publish`, { method: 'POST' });
+      } catch (err) {
+        showToast(err.message || 'Không thể phát hành tài liệu.', 'danger');
+        return;
+      }
+      doc.published = true;
+      doc.publishedBy = currentUser.name;
+      doc.publishedAt = new Date().toLocaleString('vi-VN');
+      logSystemAction('INTERACTION', 'PUBLISH_DOC', `Phát hành tài liệu ${doc.code}.`, 'SUCCESS', doc.code);
+      showToast('Đã phát hành tài liệu!', 'success');
+      renderDocs();
+    }
+    // Thu hồi phát hành — chỉ Admin (xem requireAdmin ở route server), dùng
+    // khi phát hành nhầm/cần rút lại; tài liệu quay về đúng hiện trạng "Đã
+    // Duyệt" như trước khi phát hành (ẩn khỏi "Xem Phát hành" của phòng khác).
+    async function unpublishDoc(docId) {
+      const doc = DB.docs.find(d => d.id === docId);
+      if (!doc) return;
+      const ok = await showConfirm({ title: 'Thu hồi phát hành', message: `Thu hồi phát hành tài liệu [${doc.code}]? Phòng ban khác sẽ không còn xem được qua "Xem Phát hành" nữa.`, danger: true });
+      if (!ok) return;
+      try {
+        await apiFetch(`/api/docs/${docId}/unpublish`, { method: 'POST' });
+      } catch (err) {
+        showToast(err.message || 'Không thể thu hồi phát hành.', 'danger');
+        return;
+      }
+      doc.published = false;
+      doc.publishedBy = null;
+      doc.publishedAt = null;
+      logSystemAction('INTERACTION', 'UNPUBLISH_DOC', `Thu hồi phát hành tài liệu ${doc.code}.`, 'SUCCESS', doc.code);
+      showToast('Đã thu hồi phát hành.', 'warning');
       renderDocs();
     }
 
     // Vẽ 1 dòng tài liệu (dùng chung cho dòng cha = phiên bản mới nhất, và dòng
     // con = các phiên bản cũ hơn khi mở rộng nhóm).
     function renderDocRow(d, { isChild = false, groupSize = 1, groupId = null } = {}) {
-      const statusBadge = d.status === 'APPROVED' ? `<span class="bg-green-100 text-green-800 text-[11px] font-bold px-2 py-0.5 rounded">Đã Duyệt</span>` :
+      const statusBadge = (d.status === 'APPROVED' ? `<span class="bg-green-100 text-green-800 text-[11px] font-bold px-2 py-0.5 rounded">Đã Duyệt</span>` :
                           d.status === 'PENDING' ? `<span class="bg-yellow-100 text-yellow-800 text-[11px] font-bold px-2 py-0.5 rounded">Chờ Duyệt (Bước ${d.currentStepOrder})</span>` :
-                          `<span class="bg-red-100 text-red-800 text-[11px] font-bold px-2 py-0.5 rounded">Từ Chối</span>`;
+                          `<span class="bg-red-100 text-red-800 text-[11px] font-bold px-2 py-0.5 rounded">Từ Chối</span>`) +
+                          (d.published ? ` <span class="bg-purple-100 text-purple-800 text-[11px] font-bold px-2 py-0.5 rounded" title="Phát hành bởi ${escapeHtml(d.publishedBy || '')} lúc ${escapeHtml(d.publishedAt || '')}">📢 Đã Phát Hành</span>` : '');
 
       const canDownload = canUserDownloadDoc(currentUser, d);
       const canApprove = canUserApproveDoc(currentUser, d);
@@ -1937,7 +2002,13 @@
         : '';
 
       const isAdmin = !!(currentUser && currentUser.perms && currentUser.perms.admin);
-      const selectCell = isAdmin
+      const canPublishDoc = canUserPublishDoc(currentUser, d);
+      // Cột chọn dòng dùng chung cho 2 việc: Xóa hàng loạt (chỉ Admin) VÀ
+      // Duyệt/Từ chối hàng loạt (Admin hoặc đúng người duyệt bước hiện tại) —
+      // hiện ô tick nếu user có khả năng làm ÍT NHẤT 1 trong 2 việc trên dòng
+      // này, nút bấm thật ở thanh công cụ bên trên tự ẩn/hiện riêng theo từng
+      // việc (xem updateBulkDeleteButton()).
+      const selectCell = (isAdmin || canApprove)
         ? `<td class="border p-2 text-center">${!isChild ? `<input type="checkbox" class="docSelectCheckbox" value="${escapeJsAttr(String(groupId || d.docGroupId || d.id))}" ${dchg('onDocSelectChange')}>` : ''}</td>`
         : '';
 
@@ -1959,11 +2030,13 @@
             <div class="inline-flex items-center gap-1">
               <button ${dc('openViewDocModal', d.id)} title="Xem" class="text-xs bg-brand-600 text-white w-7 h-7 rounded font-semibold shadow-sm hover:bg-brand-700 transition-colors">👁️</button>
               ${canApprove ? `<button ${dc('approveDoc', d.id)} title="Duyệt" class="text-xs bg-success-600 text-white w-7 h-7 rounded font-semibold shadow-sm hover:bg-success-700 transition-colors">✅</button>
-                              <button ${dc('rejectDoc', d.id)} title="Trả về" class="text-xs bg-danger-600 text-white w-7 h-7 rounded font-semibold shadow-sm hover:bg-danger-700 transition-colors">↩️</button>` : ''}
+                              <button ${dc('rejectDoc', d.id)} title="Từ chối" class="text-xs bg-danger-600 text-white w-7 h-7 rounded font-semibold shadow-sm hover:bg-danger-700 transition-colors">↩️</button>` : ''}
+              ${canPublishDoc ? `<button ${dc('publishDoc', d.id)} title="Phát hành" class="text-xs bg-purple-600 text-white w-7 h-7 rounded font-semibold shadow-sm hover:bg-purple-700 transition-colors">📢</button>` : ''}
               ${(() => {
                 const menuItems = [
                   !isChild ? `<button ${dc('openDocDetailModalFromMenu', String(groupId))} class="block w-full text-left px-3 py-2 text-xs hover:bg-gray-100">📋 Chi tiết</button>` : '',
                   canDownload ? `<button ${dc('downloadDocFromMenu', d.id)} class="block w-full text-left px-3 py-2 text-xs hover:bg-gray-100">⬇️ Tải</button>` : '',
+                  isAdmin && d.published ? `<button ${dc('unpublishDoc', d.id)} class="block w-full text-left px-3 py-2 text-xs text-amber-700 hover:bg-amber-50">📢 Thu hồi phát hành</button>` : '',
                   isAdmin && !isChild ? `<button ${dc('deleteDocGroupFromMenu', String(groupId || d.docGroupId || d.id), d.code)} class="block w-full text-left px-3 py-2 text-xs text-danger-700 hover:bg-danger-50">🗑️ Xóa</button>` : ''
                 ].filter(Boolean).join('');
                 if (!menuItems) return '';
@@ -2053,7 +2126,11 @@
       if (!tbody) return;
 
       const isAdmin = !!(currentUser && currentUser.perms && currentUser.perms.admin);
-      document.getElementById('thDocSelectAll').classList.toggle('hidden', !isAdmin);
+      // Cột chọn dòng/"chọn tất cả" hiện cho Admin (xóa hàng loạt) HOẶC bất kỳ
+      // ai đang là người duyệt của ÍT NHẤT 1 tài liệu nào đó (duyệt/từ chối
+      // hàng loạt) — không chỉ riêng Admin như trước.
+      const canBulkActDocs = isAdmin || DB.docs.some(d => canUserApproveDoc(currentUser, d));
+      document.getElementById('thDocSelectAll').classList.toggle('hidden', !canBulkActDocs);
       document.getElementById('thDocSelectAll').querySelector('input').checked = false;
 
       // Gộp các phiên bản cùng 1 tài liệu (cùng docGroupId) lại thành 1 nhóm,
@@ -2084,7 +2161,11 @@
       let filteredGroups = allGroups.filter(g => {
         const d = g.latest;
         if (dept && d.dept !== dept) return false;
-        if (status && d.status !== status) return false;
+        // "PUBLISHED" không phải giá trị status thật (chỉ APPROVED/PENDING/
+        // REJECTED) — là cờ published RIÊNG đi kèm status APPROVED, nên xử lý
+        // tách biệt khỏi so sánh status thông thường bên dưới.
+        if (status === 'PUBLISHED') { if (!(d.status === 'APPROVED' && d.published)) return false; }
+        else if (status && d.status !== status) return false;
         if (fromDate && new Date(d.createdAt) < new Date(fromDate)) return false;
         if (toDate && new Date(d.createdAt) > new Date(toDate + 'T23:59:59')) return false;
         if (kw && !(d.code.toLowerCase().includes(kw) || d.title.toLowerCase().includes(kw) || d.summary.toLowerCase().includes(kw))) return false;
@@ -2100,7 +2181,7 @@
       const pageGroups = filteredGroups.slice(startIdx, startIdx + pageSize);
 
       if (pageGroups.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="${isAdmin ? 8 : 7}" class="text-center p-4 text-gray-500">Không tìm thấy tài liệu phù hợp.</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="${canBulkActDocs ? 8 : 7}" class="text-center p-4 text-gray-500">Không tìm thấy tài liệu phù hợp.</td></tr>`;
       } else {
         tbody.innerHTML = pageGroups.map(g => {
           let rowsHtml = renderDocRow(g.latest, { isChild: false, groupSize: g.versions.length, groupId: g.gid });
@@ -2131,11 +2212,86 @@
       onDocSelectChange();
     }
 
+    // Cột chọn dòng dùng CHUNG cho 2 việc (Xóa hàng loạt/Duyệt+Từ chối hàng
+    // loạt) nên phải tự tính riêng từng nút hiện hay ẩn — không được chỉ dựa
+    // vào "có đang chọn gì không", vì giờ người chỉ có quyền duyệt (không
+    // phải Admin) cũng chọn được dòng, nhưng KHÔNG được thấy nút Xóa.
+    function getSelectedApprovableDocs() {
+      const out = [];
+      selectedDocGroups.forEach(gid => {
+        const candidates = DB.docs.filter(d => String(d.docGroupId || d.id) === gid);
+        if (!candidates.length) return;
+        candidates.sort((a, b) => (b.versionNo || 1) - (a.versionNo || 1));
+        const latest = candidates[0];
+        if (canUserApproveDoc(currentUser, latest)) out.push(latest);
+      });
+      return out;
+    }
     function updateBulkDeleteButton() {
-      const btn = document.getElementById('btnBulkDeleteDocs');
-      if (!btn) return;
-      btn.classList.toggle('hidden', selectedDocGroups.size === 0);
-      document.getElementById('bulkDeleteCount').innerText = selectedDocGroups.size;
+      const isAdmin = !!(currentUser && currentUser.perms && currentUser.perms.admin);
+      const delBtn = document.getElementById('btnBulkDeleteDocs');
+      if (delBtn) {
+        delBtn.classList.toggle('hidden', !isAdmin || selectedDocGroups.size === 0);
+        document.getElementById('bulkDeleteCount').innerText = selectedDocGroups.size;
+      }
+      const approvableDocs = getSelectedApprovableDocs();
+      const appBtn = document.getElementById('btnBulkApproveDocs');
+      const rejBtn = document.getElementById('btnBulkRejectDocs');
+      if (appBtn) { appBtn.classList.toggle('hidden', approvableDocs.length === 0); document.getElementById('bulkApproveCount').innerText = approvableDocs.length; }
+      if (rejBtn) { rejBtn.classList.toggle('hidden', approvableDocs.length === 0); document.getElementById('bulkRejectCount').innerText = approvableDocs.length; }
+    }
+    async function bulkApproveSelectedDocs() {
+      const docs = getSelectedApprovableDocs();
+      if (!docs.length) return;
+      const ok = await showConfirm({ title: 'Duyệt hàng loạt', message: `Duyệt ${docs.length} tài liệu đã chọn?` });
+      if (!ok) return;
+      const snapshots = docs.map(d => ({ d, history: [...d.history], currentStepOrder: d.currentStepOrder, status: d.status }));
+      docs.forEach(doc => {
+        const deptConfig = DB.deptWorkflows[doc.dept];
+        const wf = DB.workflows.find(w => w.id === (doc.workflowId || deptConfig?.workflowId));
+        const totalSteps = wf ? wf.steps.length : 1;
+        doc.history.push({ stepOrder: doc.currentStepOrder, action: 'APPROVED', by: currentUser.name, username: currentUser.username, at: new Date().toLocaleString('vi-VN') });
+        if (doc.currentStepOrder < totalSteps) doc.currentStepOrder += 1; else doc.status = 'APPROVED';
+      });
+      const okSync = await syncStorage('docs');
+      if (!okSync) {
+        snapshots.forEach(({ d, history, currentStepOrder, status }) => { d.history = history; d.currentStepOrder = currentStepOrder; d.status = status; });
+        renderDocs();
+        return;
+      }
+      docs.forEach(doc => {
+        if (doc.status === 'APPROVED') logSystemAction('INTERACTION', 'APPROVE_DOC_FINAL', `Phê duyệt hoàn tất tài liệu: ${doc.code}`, 'SUCCESS', doc.code);
+        else notifyNextApprover(doc.id);
+      });
+      showToast(`Đã phê duyệt ${docs.length} tài liệu.`, 'success');
+      selectedDocGroups.clear();
+      renderDocs();
+    }
+    async function bulkRejectSelectedDocs() {
+      const docs = getSelectedApprovableDocs();
+      if (!docs.length) return;
+      const reason = await showPrompt({
+        title: 'Từ chối / trả về hàng loạt',
+        message: `Nhập lý do từ chối / trả về cho ${docs.length} tài liệu đã chọn:`,
+        placeholder: 'Lý do...',
+        required: true
+      });
+      if (reason === null) return;
+      const snapshots = docs.map(d => ({ d, history: [...d.history], status: d.status }));
+      docs.forEach(doc => {
+        doc.history.push({ stepOrder: doc.currentStepOrder, action: 'REJECTED', by: currentUser.name, username: currentUser.username, reason, at: new Date().toLocaleString('vi-VN') });
+        doc.status = 'REJECTED';
+      });
+      const okSync = await syncStorage('docs');
+      if (!okSync) {
+        snapshots.forEach(({ d, history, status }) => { d.history = history; d.status = status; });
+        renderDocs();
+        return;
+      }
+      docs.forEach(doc => logSystemAction('INTERACTION', 'REJECT_DOC', `Từ chối tài liệu ${doc.code}. Lý do: ${reason}`, 'SUCCESS', doc.code));
+      showToast(`Đã từ chối ${docs.length} tài liệu.`, 'warning');
+      selectedDocGroups.clear();
+      renderDocs();
     }
 
     function filterByCard(status) {
@@ -2934,11 +3090,13 @@
       document.getElementById('pUploadDeptContainer').innerHTML = makeBoxes('pUpload');
       document.getElementById('pViewDraftDeptContainer').innerHTML = makeBoxes('pViewDraft');
       document.getElementById('pViewApprovedDeptContainer').innerHTML = makeBoxes('pViewApproved');
+      document.getElementById('pViewPublishedDeptContainer').innerHTML = makeBoxes('pViewPublished');
       document.getElementById('pDownloadDeptContainer').innerHTML = makeBoxes('pDownload');
       // Cùng danh sách phòng ban, dùng cho modal Nhóm Quyền (id tiền tố "g").
       document.getElementById('gUploadDeptContainer').innerHTML = makeBoxes('gUpload');
       document.getElementById('gViewDraftDeptContainer').innerHTML = makeBoxes('gViewDraft');
       document.getElementById('gViewApprovedDeptContainer').innerHTML = makeBoxes('gViewApproved');
+      document.getElementById('gViewPublishedDeptContainer').innerHTML = makeBoxes('gViewPublished');
       document.getElementById('gDownloadDeptContainer').innerHTML = makeBoxes('gDownload');
     }
 
@@ -3018,6 +3176,7 @@
         p.uploadAll ? '<span class="bg-blue-100 text-blue-800 text-[10px] font-bold px-1.5 py-0.5 rounded mr-1">📤 Upload: Tất cả</span>' : (p.uploadDepts && p.uploadDepts.length ? `<span class="bg-blue-50 text-blue-700 text-[10px] font-bold px-1.5 py-0.5 rounded mr-1">📤 Upload: ${p.uploadDepts.length} PB</span>` : ''),
         p.viewDraftAll ? '<span class="bg-amber-100 text-amber-800 text-[10px] font-bold px-1.5 py-0.5 rounded mr-1">📝 Xem nháp: Tất cả</span>' : (p.viewDraftDepts && p.viewDraftDepts.length ? `<span class="bg-amber-50 text-amber-700 text-[10px] font-bold px-1.5 py-0.5 rounded mr-1">📝 Xem nháp: ${p.viewDraftDepts.length} PB</span>` : ''),
         p.viewApprovedAll ? '<span class="bg-emerald-100 text-emerald-800 text-[10px] font-bold px-1.5 py-0.5 rounded mr-1">✅ Xem duyệt: Tất cả</span>' : (p.viewApprovedDepts && p.viewApprovedDepts.length ? `<span class="bg-emerald-50 text-emerald-700 text-[10px] font-bold px-1.5 py-0.5 rounded mr-1">✅ Xem duyệt: ${p.viewApprovedDepts.length} PB</span>` : ''),
+        p.viewPublishedAll ? '<span class="bg-purple-100 text-purple-800 text-[10px] font-bold px-1.5 py-0.5 rounded mr-1">📢 Xem phát hành: Tất cả</span>' : (p.viewPublishedDepts && p.viewPublishedDepts.length ? `<span class="bg-purple-50 text-purple-700 text-[10px] font-bold px-1.5 py-0.5 rounded mr-1">📢 Xem phát hành: ${p.viewPublishedDepts.length} PB</span>` : ''),
         p.downloadAll ? '<span class="bg-rose-100 text-rose-800 text-[10px] font-bold px-1.5 py-0.5 rounded mr-1">⬇️ Tải: Tất cả</span>' : (p.downloadDepts && p.downloadDepts.length ? `<span class="bg-rose-50 text-rose-700 text-[10px] font-bold px-1.5 py-0.5 rounded mr-1">⬇️ Tải: ${p.downloadDepts.length} PB</span>` : ''),
         !p.admin && p.contractManager ? '<span class="bg-orange-100 text-orange-800 text-[10px] font-bold px-1.5 py-0.5 rounded mr-1">📜 Quản lý Hợp đồng</span>' : '',
         !p.admin && !p.contractManager && p.contractCreator ? '<span class="bg-orange-50 text-orange-700 text-[10px] font-bold px-1.5 py-0.5 rounded mr-1">✍️ Tạo Hợp đồng</span>' : '',
@@ -3090,6 +3249,9 @@
       document.getElementById('gViewApprovedAll').checked = !!p.viewApprovedAll;
       document.querySelectorAll('.gViewApprovedDept').forEach(cb => cb.checked = p.viewApprovedDepts ? p.viewApprovedDepts.includes(cb.value) : false);
       toggleScopeGroup('gViewApprovedAll', 'gViewApprovedDept');
+      document.getElementById('gViewPublishedAll').checked = !!p.viewPublishedAll;
+      document.querySelectorAll('.gViewPublishedDept').forEach(cb => cb.checked = p.viewPublishedDepts ? p.viewPublishedDepts.includes(cb.value) : false);
+      toggleScopeGroup('gViewPublishedAll', 'gViewPublishedDept');
 
       document.getElementById('gDownloadAll').checked = !!p.downloadAll;
       document.querySelectorAll('.gDownloadDept').forEach(cb => cb.checked = p.downloadDepts ? p.downloadDepts.includes(cb.value) : false);
@@ -3138,6 +3300,8 @@
         viewDraftDepts: Array.from(document.querySelectorAll('.gViewDraftDept:checked')).map(c => c.value),
         viewApprovedAll: document.getElementById('gViewApprovedAll').checked,
         viewApprovedDepts: Array.from(document.querySelectorAll('.gViewApprovedDept:checked')).map(c => c.value),
+        viewPublishedAll: document.getElementById('gViewPublishedAll').checked,
+        viewPublishedDepts: Array.from(document.querySelectorAll('.gViewPublishedDept:checked')).map(c => c.value),
         downloadAll: document.getElementById('gDownloadAll').checked,
         downloadDepts: Array.from(document.querySelectorAll('.gDownloadDept:checked')).map(c => c.value),
         contractManager: document.getElementById('gContractManager').checked,
@@ -3405,6 +3569,8 @@
         viewDraftDepts: Array.from(document.querySelectorAll('.pViewDraftDept:checked')).map(c => c.value),
         viewApprovedAll: document.getElementById('pViewApprovedAll').checked,
         viewApprovedDepts: Array.from(document.querySelectorAll('.pViewApprovedDept:checked')).map(c => c.value),
+        viewPublishedAll: document.getElementById('pViewPublishedAll').checked,
+        viewPublishedDepts: Array.from(document.querySelectorAll('.pViewPublishedDept:checked')).map(c => c.value),
         downloadAll: document.getElementById('pDownloadAll').checked,
         downloadDepts: Array.from(document.querySelectorAll('.pDownloadDept:checked')).map(c => c.value),
         contractManager: document.getElementById('pContractManager').checked,
@@ -3541,6 +3707,9 @@
       document.getElementById('pViewApprovedAll').checked = !!p.viewApprovedAll;
       document.querySelectorAll('.pViewApprovedDept').forEach(cb => cb.checked = p.viewApprovedDepts ? p.viewApprovedDepts.includes(cb.value) : false);
       toggleScopeGroup('pViewApprovedAll', 'pViewApprovedDept');
+      document.getElementById('pViewPublishedAll').checked = !!p.viewPublishedAll;
+      document.querySelectorAll('.pViewPublishedDept').forEach(cb => cb.checked = p.viewPublishedDepts ? p.viewPublishedDepts.includes(cb.value) : false);
+      toggleScopeGroup('pViewPublishedAll', 'pViewPublishedDept');
 
       document.getElementById('pDownloadAll').checked = !!p.downloadAll;
       document.querySelectorAll('.pDownloadDept').forEach(cb => cb.checked = p.downloadDepts ? p.downloadDepts.includes(cb.value) : false);

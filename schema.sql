@@ -220,7 +220,14 @@ CREATE TABLE IF NOT EXISTS docs (
     doc_group_id BIGINT,
     version_no INT NOT NULL DEFAULT 1,
     deleted_at DATETIME NULL DEFAULT NULL,
-    deleted_by VARCHAR(100) NULL DEFAULT NULL
+    deleted_by VARCHAR(100) NULL DEFAULT NULL,
+    -- "Phát hành" — bước RIÊNG sau khi Đã Duyệt, để phòng ban khác chỉ xem
+    -- được khi tài liệu ĐƯỢC CHỦ ĐỘNG phát hành (không tự mở ngay khi duyệt
+    -- xong). Xem thêm ensureSchemaMigrations() ở server.js (tự thêm cột này
+    -- nếu CSDL cũ chưa chạy lại schema.sql).
+    published TINYINT(1) NOT NULL DEFAULT 0,
+    published_by VARCHAR(100) NULL DEFAULT NULL,
+    published_at VARCHAR(100) NULL DEFAULT NULL
 );
 -- Chặn trùng mã tài liệu ở tầng CSDL: mã tự sinh (đếm-rồi-tăng, không atomic)
 -- có thể trùng nếu 2 người upload gần như đồng thời cho cùng phòng ban+phân

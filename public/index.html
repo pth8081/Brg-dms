@@ -386,6 +386,7 @@
               <option value="APPROVED">Đã Phê Duyệt</option>
               <option value="PENDING">Đang Chờ Duyệt</option>
               <option value="REJECTED">Bị Từ Chối / Trả Về</option>
+              <option value="PUBLISHED">📢 Đã Phát Hành</option>
             </select>
           </div>
           <div>
@@ -406,7 +407,11 @@
       <div>
         <div class="flex justify-between items-center mb-3 flex-wrap gap-2">
           <h3 class="font-bold text-gray-800">Danh Sách Tài Liệu Trong Hệ Thống</h3>
-          <button id="btnBulkDeleteDocs" data-evt-click="bulkDeleteSelectedDocs" data-args='[]' class="hidden text-xs bg-red-600 text-white px-3 py-1.5 rounded font-bold hover:bg-red-700">🗑️ Xóa Đã Chọn (<span id="bulkDeleteCount">0</span>)</button>
+          <div class="flex flex-wrap gap-2">
+            <button id="btnBulkApproveDocs" data-evt-click="bulkApproveSelectedDocs" data-args='[]' class="hidden text-xs bg-success-600 text-white px-3 py-1.5 rounded font-bold hover:bg-success-700">✅ Duyệt Đã Chọn (<span id="bulkApproveCount">0</span>)</button>
+            <button id="btnBulkRejectDocs" data-evt-click="bulkRejectSelectedDocs" data-args='[]' class="hidden text-xs bg-danger-600 text-white px-3 py-1.5 rounded font-bold hover:bg-danger-700">↩️ Từ Chối Đã Chọn (<span id="bulkRejectCount">0</span>)</button>
+            <button id="btnBulkDeleteDocs" data-evt-click="bulkDeleteSelectedDocs" data-args='[]' class="hidden text-xs bg-red-600 text-white px-3 py-1.5 rounded font-bold hover:bg-red-700">🗑️ Xóa Đã Chọn (<span id="bulkDeleteCount">0</span>)</button>
+          </div>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full border-collapse border text-sm bg-white">
@@ -810,6 +815,13 @@
                 </label>
               </div>
               <div id="pViewApprovedDeptContainer" class="space-y-1 pl-1 max-h-36 overflow-y-auto"></div>
+              <div class="flex justify-between items-center border-t pt-2">
+                <h4 class="font-bold text-purple-800 text-xs">Xem Phát hành <span class="text-gray-400 font-normal">(quyền riêng — tài liệu Đã Duyệt chỉ xem được khi ĐÃ được chủ động "Phát hành")</span></h4>
+                <label class="flex items-center gap-1 font-bold text-purple-700 cursor-pointer text-[11px]">
+                  <input type="checkbox" id="pViewPublishedAll" data-evt-change="toggleScopeGroup" data-args='["pViewPublishedAll","pViewPublishedDept"]'> ALL
+                </label>
+              </div>
+              <div id="pViewPublishedDeptContainer" class="space-y-1 pl-1 max-h-36 overflow-y-auto"></div>
             </div>
 
             <div class="bg-white p-3 rounded border space-y-2">
@@ -5037,6 +5049,13 @@
               </label>
             </div>
             <div id="gViewApprovedDeptContainer" class="space-y-1 pl-1 max-h-36 overflow-y-auto"></div>
+            <div class="flex justify-between items-center border-t pt-2">
+              <h4 class="font-bold text-purple-800 text-xs">Xem Phát hành <span class="text-gray-400 font-normal">(quyền riêng — tài liệu Đã Duyệt chỉ xem được khi ĐÃ được chủ động "Phát hành")</span></h4>
+              <label class="flex items-center gap-1 font-bold text-purple-700 cursor-pointer text-[11px]">
+                <input type="checkbox" id="gViewPublishedAll" data-evt-change="toggleScopeGroup" data-args='["gViewPublishedAll","gViewPublishedDept"]'> ALL
+              </label>
+            </div>
+            <div id="gViewPublishedDeptContainer" class="space-y-1 pl-1 max-h-36 overflow-y-auto"></div>
           </div>
           <div class="bg-white p-3 rounded border space-y-2">
             <div class="flex justify-between items-center border-b pb-1">
