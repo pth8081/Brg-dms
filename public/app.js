@@ -3208,7 +3208,7 @@
         return `<div class="bg-white border rounded-lg p-3 space-y-1.5">
           <div class="flex justify-between items-start gap-2">
             <h4 class="font-bold text-sm text-gray-800">${escapeHtml(g.name)}</h4>
-            <span class="text-[10px] text-gray-400 whitespace-nowrap">${memberCount} người</span>
+            <button ${dc('openGroupMembersModal', g.id)} class="text-[10px] text-blue-600 hover:underline font-semibold whitespace-nowrap" title="Xem danh sách thành viên">${memberCount} người 👁️</button>
           </div>
           <div class="flex flex-wrap gap-1">${permsSummaryBadgesHtml(g.perms || {})}</div>
           <div class="flex gap-1.5 pt-1 border-t text-xs">
@@ -3218,6 +3218,45 @@
           </div>
         </div>`;
       }).join('');
+    }
+
+    // Xem danh sách thành viên hiện tại của 1 Nhóm Quyền — trước đây chỉ hiện
+    // được SỐ LƯỢNG ("N người") trên thẻ nhóm, không có chỗ xem/gỡ AI đang ở
+    // trong đó (phải tự dò trong bảng người dùng bên dưới). Cho gỡ thẳng khỏi
+    // nhóm ngay tại đây (chỉ xóa permissionGroupId, không đụng perms riêng
+    // hay xóa tài khoản) để khỏi phải tìm lại đúng user đó trong bảng dài.
+    let groupMembersModalGroupId = null;
+    function openGroupMembersModal(groupId) {
+      groupMembersModalGroupId = groupId;
+      const g = DB.permissionGroups.find(x => x.id === groupId);
+      document.getElementById('groupMembersModalTitle').textContent = `👥 Thành viên nhóm "${g ? g.name : ''}"`;
+      renderGroupMembersList();
+      document.getElementById('groupMembersModal').classList.remove('hidden');
+    }
+    function closeGroupMembersModal() { document.getElementById('groupMembersModal').classList.add('hidden'); }
+    function renderGroupMembersList() {
+      const list = document.getElementById('groupMembersList');
+      const members = DB.users.filter(u => u.permissionGroupId === groupMembersModalGroupId);
+      list.innerHTML = members.length ? members.map(u => `
+        <div class="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-gray-50 text-xs">
+          <span class="font-mono font-bold text-blue-900">${escapeHtml(u.username)}</span>
+          <span class="font-semibold">${escapeHtml(u.name)}</span>
+          <span class="text-gray-400">${escapeHtml(u.dept || '')}</span>
+          <button ${dc('removeUserFromGroup', u.id)} class="ml-auto text-red-600 hover:underline font-semibold whitespace-nowrap">Gỡ khỏi nhóm</button>
+        </div>`).join('') : '<p class="text-xs text-gray-400 italic text-center p-3">Nhóm này chưa có thành viên nào.</p>';
+    }
+    async function removeUserFromGroup(userId) {
+      const u = DB.users.find(x => x.id === userId);
+      if (!u) return;
+      const ok = await showConfirm({ title: 'Gỡ khỏi nhóm', message: `Gỡ "${u.name}" (${u.username}) khỏi nhóm quyền này? Tài khoản vẫn giữ nguyên, chỉ không còn áp dụng quyền theo nhóm nữa.` });
+      if (!ok) return;
+      const prevUsers = DB.users;
+      DB.users = DB.users.map(x => x.id === userId ? { ...x, permissionGroupId: null } : x);
+      const okSync = await syncStorage('users');
+      if (!okSync) { DB.users = prevUsers; return; }
+      showToast(`Đã gỡ "${u.name}" khỏi nhóm.`, 'success');
+      renderGroupMembersList();
+      renderPermissionGroupList();
     }
 
     function openPermissionGroupModal(editId) {
@@ -12479,7 +12518,7 @@ function isPerpetualSoftware(softwareId) {
           rowsMap.set(key, {
             category: l.itemCategory || '', label: l.content, description: l.description || '',
             companyId: l.companyId || null,
-            actual: 0, estimate: 0, planTotal: 0, planMonths: Array(12).fill(0)
+            actual: 0, estimate: 0, planTotal: 0, planQuantity: 0, planPreVatValue: 0, planMonths: Array(12).fill(0)
           });
         }
         return rowsMap.get(key);
@@ -12490,6 +12529,9 @@ function isPerpetualSoftware(softwareId) {
         r.estimate += l.totalAmount;
         if (!r.companyId && l.companyId) r.companyId = l.companyId;
       });
+      // "unitPrice" của Ngân sách vốn LÀ giá trước VAT (xem computeBudget2Total ở
+      // server.js: totalAmount = SL × unitPrice × (1+VAT%)) — nên "Giá trị trước
+      // VAT" chỉ là SL×unitPrice, KHÔNG cần người dùng nhập thêm gì.
       planLines.forEach(l => {
         const r = ensureRow(l);
         if (!r.companyId && l.companyId) r.companyId = l.companyId;
@@ -12497,6 +12539,8 @@ function isPerpetualSoftware(softwareId) {
         const m = Number(l.budgetMonth) || 0;
         if (m >= 1 && m <= 12) r.planMonths[m - 1] += l.totalAmount;
         r.planTotal += l.totalAmount;
+        r.planQuantity += Number(l.quantity) || 0;
+        r.planPreVatValue += (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0);
       });
       return [...rowsMap.values()];
     }
@@ -12505,43 +12549,53 @@ function isPerpetualSoftware(softwareId) {
     // mẫu) — Năm actual (Thực hiện) + Ước TH năm estimate (Phê duyệt) + Kế
     // hoạch chi tiết theo Tháng năm plan (Đề xuất), cùng Chênh lệch so với
     // Ước TH, nhóm theo Danh mục (I, II, III...). ---
+    // Tô vàng 3 cột "trước VAT" (Số lượng/Đơn giá trước VAT/Giá trị trước VAT)
+    // trong sheet Chi tiết hạng mục CNTT — theo đúng mẫu Excel kế hoạch CNTT
+    // nội bộ đang dùng, để khỏi phải tự dò VLOOKUP tay (hay bị lỗi #N/A) nữa.
+    const BUDGET2_CNTT_PREVAT_FILL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
     function budget2TplBuildMonthlyDetailSheet(wb, yearActual, yearEstimate, yearPlan) {
       const ws = wb.addWorksheet('Chi tiết hạng mục CNTT'.slice(0, 31));
-      const COLS = 22;
+      const COLS = 25;
       budget2TplAddTitle(ws, `CHI TIẾT HẠNG MỤC CÔNG NGHỆ THÔNG TIN — KẾ HOẠCH NĂM ${yearPlan}`, COLS);
 
       // Tiêu đề 2 tầng: tầng trên gộp theo nhóm cột (Kế hoạch chi tiết / Chênh
-      // lệch), tầng dưới ghi rõ Tổng cộng/T1..T12/Giá trị/Tỷ lệ — các cột còn
-      // lại (Stt..Ghi chú) gộp dọc xuyên cả 2 tầng vì chỉ có 1 tiêu đề.
+      // lệch), tầng dưới ghi rõ Tổng cộng/Số lượng/Đơn giá trước VAT/Giá trị
+      // trước VAT/T1..T12/Giá trị/Tỷ lệ — các cột còn lại (Stt..Ghi chú) gộp
+      // dọc xuyên cả 2 tầng vì chỉ có 1 tiêu đề.
       const topLabels = ['Stt', 'Hạng mục ngân sách chi phí/ Sự kiện', 'Mô tả chi tiết',
         'Đơn vị thụ hưởng ngân sách (Tập đoàn/CTTV)', `NĂM ${yearActual}`, `ƯTH NĂM ${yearEstimate}`,
-        `KẾ HOẠCH CHI TIẾT NĂM ${yearPlan}`, '', '', '', '', '', '', '', '', '', '', '', '',
+        `KẾ HOẠCH CHI TIẾT NĂM ${yearPlan}`, ...Array(15).fill(''),
         `Chênh lệch so với Ước TH ${yearEstimate}`, '', 'Ghi chú'];
       const topRow = ws.addRow(topLabels.map(sanitizeXlsxCellValue));
-      const subLabels = ['', '', '', '', '', '', 'Tổng cộng',
+      const subLabels = ['', '', '', '', '', '', 'Tổng cộng', 'Số lượng', 'Đơn giá trước VAT', 'Giá trị trước VAT',
         ...Array.from({ length: 12 }, (_, i) => `T${i + 1}`), 'Giá trị', 'Tỷ lệ', ''];
       const subRow = ws.addRow(subLabels.map(sanitizeXlsxCellValue));
-      ws.mergeCells(topRow.number, 7, topRow.number, 19);
-      ws.mergeCells(topRow.number, 20, topRow.number, 21);
-      [1, 2, 3, 4, 5, 6, 22].forEach(c => ws.mergeCells(topRow.number, c, subRow.number, c));
+      ws.mergeCells(topRow.number, 7, topRow.number, 22);
+      ws.mergeCells(topRow.number, 23, topRow.number, 24);
+      [1, 2, 3, 4, 5, 6, 25].forEach(c => ws.mergeCells(topRow.number, c, subRow.number, c));
       [topRow, subRow].forEach(r => {
         r.font = { bold: true };
         r.eachCell({ includeEmpty: true }, c => { c.border = { bottom: { style: 'thin' } }; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; });
       });
+      [8, 9, 10].forEach(c => { subRow.getCell(c).fill = BUDGET2_CNTT_PREVAT_FILL; });
 
       const rows = budget2TplBuildMonthlyDetailRows(yearActual, yearEstimate, yearPlan);
       const pctOf = (diff, base) => base > 0 ? Math.round(diff / base * 1000) / 10 : '';
+      const avgUnitPrice = r => r.planQuantity > 0 ? Math.round((r.planPreVatValue / r.planQuantity) * 100) / 100 : '';
 
-      const grand = { actual: 0, estimate: 0, planTotal: 0, planMonths: Array(12).fill(0) };
+      const grand = { actual: 0, estimate: 0, planTotal: 0, planQuantity: 0, planPreVatValue: 0, planMonths: Array(12).fill(0) };
       rows.forEach(r => {
         grand.actual += r.actual; grand.estimate += r.estimate; grand.planTotal += r.planTotal;
+        grand.planQuantity += r.planQuantity; grand.planPreVatValue += r.planPreVatValue;
         r.planMonths.forEach((v, i) => { grand.planMonths[i] += v; });
       });
       const grandDiff = grand.planTotal - grand.estimate;
       const grandRow = ws.addRow(['', 'TỔNG CỘNG', '', '', grand.actual, grand.estimate, grand.planTotal,
+        grand.planQuantity, avgUnitPrice(grand), grand.planPreVatValue,
         ...grand.planMonths, grandDiff, pctOf(grandDiff, grand.estimate), ''
       ].map(sanitizeXlsxCellValue));
       grandRow.font = { bold: true };
+      [8, 9, 10].forEach(c => { grandRow.getCell(c).fill = BUDGET2_CNTT_PREVAT_FILL; });
 
       const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
       let groupIdx = 0;
@@ -12553,16 +12607,18 @@ function isPerpetualSoftware(softwareId) {
         let stt = 1;
         rowsOfCat.forEach(r => {
           const diff = r.planTotal - r.estimate;
-          ws.addRow([stt++, r.label, r.description || '',
+          const dataRow = ws.addRow([stt++, r.label, r.description || '',
             r.companyId ? budget2CompanyName(r.companyId) : '—',
-            r.actual, r.estimate, r.planTotal, ...r.planMonths, diff, pctOf(diff, r.estimate), ''
+            r.actual, r.estimate, r.planTotal, r.planQuantity, avgUnitPrice(r), r.planPreVatValue,
+            ...r.planMonths, diff, pctOf(diff, r.estimate), ''
           ].map(sanitizeXlsxCellValue));
+          [8, 9, 10].forEach(c => { dataRow.getCell(c).fill = BUDGET2_CNTT_PREVAT_FILL; });
         });
       });
 
       ws.getColumn(2).width = 34; ws.getColumn(3).width = 28; ws.getColumn(4).width = 24;
-      for (let c = 5; c <= 20; c++) ws.getColumn(c).numFmt = '#,##0';
-      ws.getColumn(21).numFmt = '0.0"%"';
+      for (let c = 5; c <= 23; c++) ws.getColumn(c).numFmt = (c === 8) ? '#,##0.##' : '#,##0';
+      ws.getColumn(24).numFmt = '0.0"%"';
       budget2TplAutoWidth(ws);
       return ws;
     }
