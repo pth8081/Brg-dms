@@ -12518,7 +12518,8 @@ function isPerpetualSoftware(softwareId) {
           rowsMap.set(key, {
             category: l.itemCategory || '', label: l.content, description: l.description || '',
             companyId: l.companyId || null,
-            actual: 0, estimate: 0, planTotal: 0, planQuantity: 0, planPreVatValue: 0, planMonths: Array(12).fill(0)
+            actual: 0, estimate: 0, planTotal: 0, planQuantity: 0, planPreVatValue: 0, planVatValue: 0,
+            planUnitPrice: undefined, planVatPercent: undefined, planMonths: Array(12).fill(0)
           });
         }
         return rowsMap.get(key);
@@ -12530,8 +12531,14 @@ function isPerpetualSoftware(softwareId) {
         if (!r.companyId && l.companyId) r.companyId = l.companyId;
       });
       // "unitPrice" của Ngân sách vốn LÀ giá trước VAT (xem computeBudget2Total ở
-      // server.js: totalAmount = SL × unitPrice × (1+VAT%)) — nên "Giá trị trước
-      // VAT" chỉ là SL×unitPrice, KHÔNG cần người dùng nhập thêm gì.
+      // server.js: totalAmount = SL × unitPrice × (1+VAT%)). Mọi giá trị đều tính
+      // XUÔI từ SL/Đơn giá/VAT% gốc của từng dòng (KHÔNG bao giờ suy ngược từ
+      // totalAmount/"thành tiền"): Giá trị = SL×Đơn giá, Giá trị VAT = Giá trị×VAT%
+      // — cộng 2 cái này lại mới ra "Giá trị sau VAT" (dựng ở sheet, không phải
+      // chia hay trừ ngược từ Tổng cộng). Đơn giá/VAT% hiển thị GIỮ NGUYÊN giá trị
+      // thật đã nhập (không chia tổng ra để tính bình quân) — nếu các dòng gộp
+      // chung 1 ô (nhiều tháng) có giá/VAT khác nhau thật sự, để trống thay vì bịa
+      // ra 1 con số bình quân không có thật.
       planLines.forEach(l => {
         const r = ensureRow(l);
         if (!r.companyId && l.companyId) r.companyId = l.companyId;
@@ -12539,8 +12546,20 @@ function isPerpetualSoftware(softwareId) {
         const m = Number(l.budgetMonth) || 0;
         if (m >= 1 && m <= 12) r.planMonths[m - 1] += l.totalAmount;
         r.planTotal += l.totalAmount;
-        r.planQuantity += Number(l.quantity) || 0;
-        r.planPreVatValue += (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0);
+        const qty = Number(l.quantity) || 0;
+        const price = Number(l.unitPrice) || 0;
+        const vatPct = Number(l.vatPercent) || 0;
+        const lineValue = qty * price;
+        r.planQuantity += qty;
+        r.planPreVatValue += lineValue;
+        r.planVatValue += lineValue * vatPct / 100;
+        if (qty > 0) {
+          if (r.planUnitPrice === undefined) { r.planUnitPrice = price; r.planVatPercent = vatPct; }
+          else {
+            if (r.planUnitPrice !== null && Math.abs(r.planUnitPrice - price) > 0.01) r.planUnitPrice = null;
+            if (r.planVatPercent !== null && Math.abs(r.planVatPercent - vatPct) > 0.001) r.planVatPercent = null;
+          }
+        }
       });
       return [...rowsMap.values()];
     }
@@ -12549,53 +12568,63 @@ function isPerpetualSoftware(softwareId) {
     // mẫu) — Năm actual (Thực hiện) + Ước TH năm estimate (Phê duyệt) + Kế
     // hoạch chi tiết theo Tháng năm plan (Đề xuất), cùng Chênh lệch so với
     // Ước TH, nhóm theo Danh mục (I, II, III...). ---
-    // Tô vàng 3 cột "trước VAT" (Số lượng/Đơn giá trước VAT/Giá trị trước VAT)
-    // trong sheet Chi tiết hạng mục CNTT — theo đúng mẫu Excel kế hoạch CNTT
-    // nội bộ đang dùng, để khỏi phải tự dò VLOOKUP tay (hay bị lỗi #N/A) nữa.
+    // Tô vàng 6 cột tách VAT (Số lượng/Đơn giá/Giá trị/VAT (%)/Giá trị VAT/Giá
+    // trị sau VAT) trong sheet Chi tiết hạng mục CNTT — theo đúng mẫu Excel kế
+    // hoạch CNTT nội bộ đang dùng, để khỏi phải tự dò VLOOKUP tay (hay bị lỗi
+    // #N/A) nữa. "Giá trị sau VAT" = Giá trị + Giá trị VAT, dựng XUÔI ngay tại
+    // đây — không phải lấy lại cột "Tổng cộng" rồi chia/trừ ngược ra VAT.
     const BUDGET2_CNTT_PREVAT_FILL = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFF00' } };
     function budget2TplBuildMonthlyDetailSheet(wb, yearActual, yearEstimate, yearPlan) {
       const ws = wb.addWorksheet('Chi tiết hạng mục CNTT'.slice(0, 31));
-      const COLS = 25;
+      const COLS = 28;
       budget2TplAddTitle(ws, `CHI TIẾT HẠNG MỤC CÔNG NGHỆ THÔNG TIN — KẾ HOẠCH NĂM ${yearPlan}`, COLS);
 
       // Tiêu đề 2 tầng: tầng trên gộp theo nhóm cột (Kế hoạch chi tiết / Chênh
-      // lệch), tầng dưới ghi rõ Tổng cộng/Số lượng/Đơn giá trước VAT/Giá trị
-      // trước VAT/T1..T12/Giá trị/Tỷ lệ — các cột còn lại (Stt..Ghi chú) gộp
-      // dọc xuyên cả 2 tầng vì chỉ có 1 tiêu đề.
+      // lệch), tầng dưới ghi rõ Tổng cộng/Số lượng/Đơn giá/Giá trị/VAT (%)/Giá
+      // trị VAT/Giá trị sau VAT/T1..T12/Giá trị/Tỷ lệ — các cột còn lại
+      // (Stt..Ghi chú) gộp dọc xuyên cả 2 tầng vì chỉ có 1 tiêu đề.
       const topLabels = ['Stt', 'Hạng mục ngân sách chi phí/ Sự kiện', 'Mô tả chi tiết',
         'Đơn vị thụ hưởng ngân sách (Tập đoàn/CTTV)', `NĂM ${yearActual}`, `ƯTH NĂM ${yearEstimate}`,
-        `KẾ HOẠCH CHI TIẾT NĂM ${yearPlan}`, ...Array(15).fill(''),
+        `KẾ HOẠCH CHI TIẾT NĂM ${yearPlan}`, ...Array(18).fill(''),
         `Chênh lệch so với Ước TH ${yearEstimate}`, '', 'Ghi chú'];
       const topRow = ws.addRow(topLabels.map(sanitizeXlsxCellValue));
-      const subLabels = ['', '', '', '', '', '', 'Tổng cộng', 'Số lượng', 'Đơn giá trước VAT', 'Giá trị trước VAT',
+      const subLabels = ['', '', '', '', '', '', 'Tổng cộng', 'Số lượng', 'Đơn giá', 'Giá trị', 'VAT (%)', 'Giá trị VAT', 'Giá trị sau VAT',
         ...Array.from({ length: 12 }, (_, i) => `T${i + 1}`), 'Giá trị', 'Tỷ lệ', ''];
       const subRow = ws.addRow(subLabels.map(sanitizeXlsxCellValue));
-      ws.mergeCells(topRow.number, 7, topRow.number, 22);
-      ws.mergeCells(topRow.number, 23, topRow.number, 24);
-      [1, 2, 3, 4, 5, 6, 25].forEach(c => ws.mergeCells(topRow.number, c, subRow.number, c));
+      ws.mergeCells(topRow.number, 7, topRow.number, 25);
+      ws.mergeCells(topRow.number, 26, topRow.number, 27);
+      [1, 2, 3, 4, 5, 6, 28].forEach(c => ws.mergeCells(topRow.number, c, subRow.number, c));
       [topRow, subRow].forEach(r => {
         r.font = { bold: true };
         r.eachCell({ includeEmpty: true }, c => { c.border = { bottom: { style: 'thin' } }; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; });
       });
-      [8, 9, 10].forEach(c => { subRow.getCell(c).fill = BUDGET2_CNTT_PREVAT_FILL; });
+      [8, 9, 10, 11, 12, 13].forEach(c => { subRow.getCell(c).fill = BUDGET2_CNTT_PREVAT_FILL; });
 
       const rows = budget2TplBuildMonthlyDetailRows(yearActual, yearEstimate, yearPlan);
       const pctOf = (diff, base) => base > 0 ? Math.round(diff / base * 1000) / 10 : '';
-      const avgUnitPrice = r => r.planQuantity > 0 ? Math.round((r.planPreVatValue / r.planQuantity) * 100) / 100 : '';
+      // Đơn giá/VAT% hiển thị ĐÚNG giá trị thật đã nhập (planUnitPrice/
+      // planVatPercent) — null nghĩa là các dòng gộp chung ô này có giá/VAT
+      // KHÁC NHAU thật sự, để trống thay vì bịa 1 con số bình quân.
+      const unitPriceOf = r => (r.planUnitPrice === undefined || r.planUnitPrice === null) ? '' : r.planUnitPrice;
+      const vatPercentOf = r => (r.planVatPercent === undefined || r.planVatPercent === null) ? '' : r.planVatPercent;
 
-      const grand = { actual: 0, estimate: 0, planTotal: 0, planQuantity: 0, planPreVatValue: 0, planMonths: Array(12).fill(0) };
+      const grand = { actual: 0, estimate: 0, planTotal: 0, planQuantity: 0, planPreVatValue: 0, planVatValue: 0, planMonths: Array(12).fill(0) };
       rows.forEach(r => {
         grand.actual += r.actual; grand.estimate += r.estimate; grand.planTotal += r.planTotal;
-        grand.planQuantity += r.planQuantity; grand.planPreVatValue += r.planPreVatValue;
+        grand.planQuantity += r.planQuantity; grand.planPreVatValue += r.planPreVatValue; grand.planVatValue += r.planVatValue;
         r.planMonths.forEach((v, i) => { grand.planMonths[i] += v; });
       });
       const grandDiff = grand.planTotal - grand.estimate;
+      // TỔNG CỘNG gộp từ RẤT nhiều mặt hàng khác nhau — không có 1 Đơn giá/VAT%
+      // chung nào đúng cả, nên để trống 2 cột đó (không bịa số bình quân); Giá
+      // trị/Giá trị VAT/Giá trị sau VAT vẫn cộng dồn được vì là phép cộng đơn
+      // thuần (không suy ngược).
       const grandRow = ws.addRow(['', 'TỔNG CỘNG', '', '', grand.actual, grand.estimate, grand.planTotal,
-        grand.planQuantity, avgUnitPrice(grand), grand.planPreVatValue,
+        grand.planQuantity, '', grand.planPreVatValue, '', grand.planVatValue, grand.planPreVatValue + grand.planVatValue,
         ...grand.planMonths, grandDiff, pctOf(grandDiff, grand.estimate), ''
       ].map(sanitizeXlsxCellValue));
       grandRow.font = { bold: true };
-      [8, 9, 10].forEach(c => { grandRow.getCell(c).fill = BUDGET2_CNTT_PREVAT_FILL; });
+      [8, 9, 10, 11, 12, 13].forEach(c => { grandRow.getCell(c).fill = BUDGET2_CNTT_PREVAT_FILL; });
 
       const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
       let groupIdx = 0;
@@ -12609,16 +12638,21 @@ function isPerpetualSoftware(softwareId) {
           const diff = r.planTotal - r.estimate;
           const dataRow = ws.addRow([stt++, r.label, r.description || '',
             r.companyId ? budget2CompanyName(r.companyId) : '—',
-            r.actual, r.estimate, r.planTotal, r.planQuantity, avgUnitPrice(r), r.planPreVatValue,
+            r.actual, r.estimate, r.planTotal, r.planQuantity, unitPriceOf(r), r.planPreVatValue,
+            vatPercentOf(r), r.planVatValue, r.planPreVatValue + r.planVatValue,
             ...r.planMonths, diff, pctOf(diff, r.estimate), ''
           ].map(sanitizeXlsxCellValue));
-          [8, 9, 10].forEach(c => { dataRow.getCell(c).fill = BUDGET2_CNTT_PREVAT_FILL; });
+          [8, 9, 10, 11, 12, 13].forEach(c => { dataRow.getCell(c).fill = BUDGET2_CNTT_PREVAT_FILL; });
         });
       });
 
       ws.getColumn(2).width = 34; ws.getColumn(3).width = 28; ws.getColumn(4).width = 24;
-      for (let c = 5; c <= 23; c++) ws.getColumn(c).numFmt = (c === 8) ? '#,##0.##' : '#,##0';
-      ws.getColumn(24).numFmt = '0.0"%"';
+      for (let c = 5; c <= 26; c++) {
+        if (c === 8) ws.getColumn(c).numFmt = '#,##0.##';
+        else if (c === 11) ws.getColumn(c).numFmt = '0.0"%"';
+        else ws.getColumn(c).numFmt = '#,##0';
+      }
+      ws.getColumn(27).numFmt = '0.0"%"';
       budget2TplAutoWidth(ws);
       return ws;
     }
