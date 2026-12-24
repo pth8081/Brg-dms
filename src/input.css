@@ -115,6 +115,57 @@ input[type="date"] {
   }
   .nav-tab.active:hover { background-color: var(--color-brand-50); }
 
+  /* --- Thanh sub tab dùng chung (xem switchSubTab() trong app.js) — nền trắng
+     bo góc cho cấp 1; bản -nested (tab lồng trong tab) chỉ có đường gạch dưới
+     để phân biệt cấp. Nút trong thanh tự có cỡ chữ/đệm thống nhất. --- */
+  .subtab-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+    padding: 0 0.5rem;
+    background-color: #fff;
+    border: 1px solid var(--color-gray-200, #e5e7eb);
+    border-radius: 0.5rem;
+  }
+  .subtab-bar-nested {
+    padding: 0;
+    background-color: transparent;
+    border-width: 0 0 1px;
+    border-radius: 0;
+  }
+  .subtab-bar > .nav-tab {
+    padding: 0.5rem 0.75rem;
+    margin-bottom: -1px;
+    border-radius: 0;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .subtab-bar > .nav-tab[data-count]:not([data-count=""])::after,
+  .subtab-badge {
+    display: inline-block;
+    margin-left: 0.25rem;
+    padding: 0 0.375rem;
+    border-radius: 9999px;
+    font-size: 0.625rem;
+    font-weight: 700;
+  }
+  .subtab-bar > .nav-tab[data-count]:not([data-count=""])::after {
+    content: attr(data-count);
+    background-color: var(--color-brand-50);
+    color: var(--color-brand-600);
+  }
+  .subtab-badge { background-color: var(--color-danger-600); color: #fff; }
+  .subtab-bar.hidden, .subtab-badge.hidden, .subtab-bar > .nav-tab.hidden { display: none; }
+  .subtab-off { display: none !important; }
+
+  /* Danh sách ô quyền dài: chia nhiều cột, giữ mô tả đi liền với ô tick của nó. */
+  .perm-columns { columns: 15rem 3; column-gap: 1.25rem; }
+  .perm-columns > * { break-inside: avoid; }
+  .perm-columns > label:has(+ p) { break-after: avoid; }
+  .perm-columns > p { margin-bottom: 0.5rem; }
+
   /* --- Vân giấy nhẹ trên panel thương hiệu trang Đăng Nhập --- */
   .login-grain {
     background-image: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.35) 1px, transparent 0);

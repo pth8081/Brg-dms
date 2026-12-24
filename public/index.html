@@ -332,7 +332,11 @@
         </div>
       </div>
 
-      <div id="uploadBox" class="bg-blue-50 p-4 rounded border border-blue-200 hidden">
+      <div class="subtab-bar" data-subtab-bar="docs" id="docSubTabBar">
+        <button type="button" data-subtab="list" data-evt-click="switchSubTab" data-args='["docs","list"]' class="nav-tab">📋 Danh Sách</button>
+        <button type="button" data-subtab="upload" data-evt-click="switchSubTab" data-args='["docs","upload"]' class="nav-tab">➕ Tải Lên Tài Liệu</button>
+      </div>
+      <div data-subtab-panel="docs:upload" id="uploadBox" class="bg-blue-50 p-4 rounded border border-blue-200 hidden">
         <h3 class="font-bold mb-1 text-blue-900 flex items-center gap-2">
           📄 Tải Lên Tài Liệu (<span id="docUploadAllowedExtLabel">chỉ chấp nhận file PDF</span>)
         </h3>
@@ -370,7 +374,7 @@
         </form>
       </div>
 
-      <div class="bg-gray-50 p-4 rounded-lg border space-y-3">
+      <div data-subtab-panel="docs:list" class="bg-gray-50 p-4 rounded-lg border space-y-3">
         <h4 class="font-bold text-gray-700 text-sm">🔍 Tìm Kiếm & Lọc Tài Liệu</h4>
         <div class="grid grid-cols-1 md:grid-cols-5 gap-3">
           <div>
@@ -404,7 +408,7 @@
         </div>
       </div>
 
-      <div>
+      <div data-subtab-panel="docs:list">
         <div class="flex justify-between items-center mb-3 flex-wrap gap-2">
           <h3 class="font-bold text-gray-800">Danh Sách Tài Liệu Trong Hệ Thống</h3>
           <div class="flex flex-wrap gap-2">
@@ -448,18 +452,26 @@
 
     <!-- Màn hình 3: Tab Quản Trị Hệ Thống, Phân Quyền, Quy Trình & Log (gộp chung 1 module) -->
     <div id="adminSection" class="hidden space-y-6">
-      <div class="flex gap-2 border-b pb-2 flex-wrap">
-        <button id="btnAdminSubUsers" data-evt-click="switchAdminSubTab" data-args='["users"]' class="text-xs px-3 py-1.5 rounded font-semibold">👤 Người Dùng & Phân Quyền</button>
-        <button id="btnAdminSubCatalog" data-evt-click="switchAdminSubTab" data-args='["catalog"]' class="text-xs px-3 py-1.5 rounded font-semibold">🗂️ Quản Lý Danh Mục</button>
-        <button id="btnAdminSubWorkflow" data-evt-click="switchAdminSubTab" data-args='["workflow"]' class="text-xs px-3 py-1.5 rounded font-semibold">🔄 Quy Trình & Luồng Duyệt</button>
-        <button id="btnAdminSubProcessDocs" data-evt-click="switchAdminSubTab" data-args='["processDocs"]' class="text-xs px-3 py-1.5 rounded font-semibold">📘 Quy Trình Nghiệp Vụ</button>
-        <button id="btnAdminSubLog" data-evt-click="switchAdminSubTab" data-args='["log"]' class="text-xs px-3 py-1.5 rounded font-semibold">📊 Log Hệ Thống</button>
-        <button id="btnAdminSubTrash" data-evt-click="switchAdminSubTab" data-args='["trash"]' class="text-xs px-3 py-1.5 rounded font-semibold">🗑️ Thùng Rác</button>
+      <div class="subtab-bar">
+        <button id="btnAdminSubUsers" data-evt-click="switchAdminSubTab" data-args='["users"]' class="nav-tab">👤 Người Dùng & Phân Quyền</button>
+        <button id="btnAdminSubCatalog" data-evt-click="switchAdminSubTab" data-args='["catalog"]' class="nav-tab">🗂️ Quản Lý Danh Mục</button>
+        <button id="btnAdminSubWorkflow" data-evt-click="switchAdminSubTab" data-args='["workflow"]' class="nav-tab">🔄 Quy Trình & Luồng Duyệt</button>
+        <button id="btnAdminSubProcessDocs" data-evt-click="switchAdminSubTab" data-args='["processDocs"]' class="nav-tab">📘 Quy Trình Nghiệp Vụ</button>
+        <button id="btnAdminSubLog" data-evt-click="switchAdminSubTab" data-args='["log"]' class="nav-tab">📊 Log Hệ Thống</button>
+        <button id="btnAdminSubTrash" data-evt-click="switchAdminSubTab" data-args='["trash"]' class="nav-tab">🗑️ Thùng Rác</button>
       </div>
 
       <!-- Sub-tab: Người Dùng & Phân Quyền -->
-      <div id="adminSubUsers" class="space-y-6">
-      <div class="bg-amber-50 p-4 rounded border border-amber-300 space-y-3">
+      <div id="adminSubUsers" class="space-y-4">
+      <div class="subtab-bar subtab-bar-nested" data-subtab-bar="adminUsers">
+        <button type="button" data-subtab="list" data-evt-click="switchSubTab" data-args='["adminUsers","list"]' class="nav-tab">👥 Danh Sách Tài Khoản</button>
+        <button type="button" data-subtab="form" data-evt-click="switchSubTab" data-args='["adminUsers","form"]' class="nav-tab">➕ Thêm / Sửa Tài Khoản</button>
+        <button type="button" data-subtab="groups" data-evt-click="switchSubTab" data-args='["adminUsers","groups"]' class="nav-tab">🏷️ Nhóm Quyền</button>
+        <button type="button" data-subtab="email" data-evt-click="switchSubTab" data-args='["adminUsers","email"]' class="nav-tab">✉️ Email (SMTP)</button>
+        <button type="button" data-subtab="ldap" data-evt-click="switchSubTab" data-args='["adminUsers","ldap"]' class="nav-tab">🔑 LDAP / AD</button>
+        <button type="button" data-subtab="upload" data-evt-click="switchSubTab" data-args='["adminUsers","upload"]' class="nav-tab">📎 Loại File Tải Lên</button>
+      </div>
+      <div data-subtab-panel="adminUsers:email" class="bg-amber-50 p-4 rounded border border-amber-300 space-y-3">
         <h3 class="font-bold text-amber-900 text-sm flex items-center gap-1">✉️ Cấu Hình Server Email Thông Báo (SMTP Server)</h3>
         
         <form data-evt-submit="saveEmailConfig" data-args='[{"__live__":"event"}]' class="grid grid-cols-1 md:grid-cols-4 gap-3 bg-white p-3 rounded border text-xs">
@@ -528,7 +540,7 @@
         </form>
       </div>
 
-      <div class="bg-sky-50 p-4 rounded border border-sky-300 space-y-3">
+      <div data-subtab-panel="adminUsers:ldap" class="bg-sky-50 p-4 rounded border border-sky-300 space-y-3">
         <h3 class="font-bold text-sky-900 text-sm flex items-center gap-1">🔑 Cấu Hình Đăng Nhập LDAP / Active Directory</h3>
 
         <form data-evt-submit="saveLdapConfig" data-args='[{"__live__":"event"}]' class="grid grid-cols-1 md:grid-cols-4 gap-3 bg-white p-3 rounded border text-xs">
@@ -603,7 +615,7 @@
         </form>
       </div>
 
-      <div class="bg-emerald-50 p-4 rounded border border-emerald-300 space-y-4">
+      <div data-subtab-panel="adminUsers:upload" class="bg-emerald-50 p-4 rounded border border-emerald-300 space-y-4">
         <h3 class="font-bold text-emerald-900 text-sm flex items-center gap-1">📎 Cấu Hình Loại File Được Phép Tải Lên</h3>
         <p class="text-[11px] text-emerald-800">Áp dụng cho mọi lượt tải file lên hệ thống (mọi user, không chỉ Admin) — mỗi module có danh sách riêng. Bỏ trống/chọn "Không giới hạn" nghĩa là chấp nhận mọi loại file.</p>
 
@@ -649,15 +661,11 @@
         </form>
       </div>
 
-      <div class="bg-blue-50 border border-blue-200 rounded p-3 text-xs text-blue-900">
-        📘 Quản lý Phòng ban và Phân loại tài liệu đã chuyển sang tab <b>"🗂️ Quản Lý Danh Mục"</b> ở trên, cùng chỗ với các danh mục dùng chung khác.
-      </div>
-
       <!-- NHÓM QUYỀN — gom nhiều quyền thành 1 nhóm đặt tên, gán cho nhiều
            user cùng lúc thay vì tick từng quyền lặp lại cho mỗi user. Đổi
            quyền của nhóm áp dụng ngay cho mọi thành viên (không cần đăng
            nhập lại) — xem resolveUserPerms() ở server.js. -->
-      <div class="bg-indigo-50 p-4 rounded border border-indigo-300 space-y-3">
+      <div data-subtab-panel="adminUsers:groups" class="bg-indigo-50 p-4 rounded border border-indigo-300 space-y-3">
         <div class="flex flex-wrap justify-between items-center gap-2">
           <h3 class="font-bold text-base text-gray-800">🏷️ Nhóm Quyền</h3>
           <button type="button" data-evt-click="openPermissionGroupModal" data-args='[]' class="btn-primary text-xs px-3 py-1.5 rounded font-bold">+ Thêm Nhóm Quyền</button>
@@ -667,7 +675,7 @@
       </div>
 
       <!-- CẤU HÌNH USER & PHÂN QUYỀN MATRIX -->
-      <div class="bg-slate-50 p-4 rounded border border-slate-300 space-y-4">
+      <div data-subtab-panel="adminUsers:form" class="bg-slate-50 p-4 rounded border border-slate-300 space-y-4">
         <h3 class="font-bold text-base text-gray-800">Tài Khoản Người Dùng & Phân Quyền Chi Tiết theo Phòng Ban</h3>
 
         <form data-evt-submit="saveUser" data-args='[{"__live__":"event"}]' class="space-y-4">
@@ -719,9 +727,16 @@
             <div id="uGroupPermsSummary" class="hidden bg-white rounded border p-2"></div>
           </div>
 
-          <div id="userIndividualPermsWrap" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
-            <div class="bg-white p-3 rounded border space-y-2">
+          <div class="subtab-bar subtab-bar-nested" data-subtab-bar="userPerms">
+            <button type="button" data-subtab="admin" data-subtab-count data-evt-click="switchSubTab" data-args='["userPerms","admin"]' class="nav-tab">1. Quyền quản trị</button>
+            <button type="button" data-subtab="docs" data-subtab-count data-evt-click="switchSubTab" data-args='["userPerms","docs"]' class="nav-tab">2–5. Quyền tài liệu</button>
+            <button type="button" data-subtab="contract" data-subtab-count data-evt-click="switchSubTab" data-args='["userPerms","contract"]' class="nav-tab">6. Hợp đồng &amp; Bảo lãnh</button>
+            <button type="button" data-subtab="scope" data-evt-click="switchSubTab" data-args='["userPerms","scope"]' class="nav-tab">7–8. Phạm vi License / Ngân sách</button>
+          </div>
+          <div id="userIndividualPermsWrap" class="text-xs">
+            <div data-subtab-panel="userPerms:admin" class="bg-white p-3 rounded border space-y-2">
               <h4 class="font-bold text-purple-800 border-b pb-1 text-xs">1. Quyền Admin</h4>
+              <div class="perm-columns">
               <label class="flex items-center gap-2 text-purple-700 font-semibold cursor-pointer">
                 <input type="checkbox" id="pAdmin"> Admin (Toàn quyền hệ thống)
               </label>
@@ -768,26 +783,28 @@
               <label class="flex items-center gap-2 text-cyan-700 font-semibold cursor-pointer border-t pt-2">
                 <input type="checkbox" id="pBudgetDeptTransfer" data-evt-change="onBudgetDeptPermChange" data-args='[]'> Quyền chuyển ngân sách theo phòng
               </label>
-              <p class="text-[10px] text-gray-500 leading-tight">CHỈ bấm được "Chuyển sang Phê duyệt"/"Chuyển sang Sử dụng" trong đúng Phạm vi Ngân sách (mục 7) — không tạo/sửa/xóa được dòng nào. Bắt buộc chọn Phạm vi ở mục 7.</p>
+              <p class="text-[10px] text-gray-500 leading-tight">CHỈ bấm được "Chuyển sang Phê duyệt"/"Chuyển sang Sử dụng" trong đúng Phạm vi Ngân sách (mục 8) — không tạo/sửa/xóa được dòng nào. Bắt buộc chọn Phạm vi ở mục 8.</p>
               <label class="flex items-center gap-2 text-cyan-700 font-semibold cursor-pointer border-t pt-2">
                 <input type="checkbox" id="pBudgetDeptViewer" data-evt-change="onBudgetDeptPermChange" data-args='[]'> Quyền xem ngân sách theo phòng
               </label>
-              <p class="text-[10px] text-gray-500 leading-tight">CHỈ xem được 3 tab Đề xuất/Phê duyệt/Sử dụng trong đúng Phạm vi Ngân sách (mục 7), không xem tab Báo cáo. Bắt buộc chọn Phạm vi ở mục 7.</p>
+              <p class="text-[10px] text-gray-500 leading-tight">CHỈ xem được 3 tab Đề xuất/Phê duyệt/Sử dụng trong đúng Phạm vi Ngân sách (mục 8), không xem tab Báo cáo. Bắt buộc chọn Phạm vi ở mục 8.</p>
               <label class="flex items-center gap-2 text-cyan-700 font-semibold cursor-pointer border-t pt-2">
                 <input type="checkbox" id="pBudgetDeptReportViewer" data-evt-change="onBudgetDeptPermChange" data-args='[]'> Quyền xem báo cáo theo phòng
               </label>
-              <p class="text-[10px] text-gray-500 leading-tight">CHỈ xem được tab Báo cáo trong đúng Phạm vi Ngân sách (mục 7), không xem dữ liệu thô 3 tab kia. Bắt buộc chọn Phạm vi ở mục 7.</p>
+              <p class="text-[10px] text-gray-500 leading-tight">CHỈ xem được tab Báo cáo trong đúng Phạm vi Ngân sách (mục 8), không xem dữ liệu thô 3 tab kia. Bắt buộc chọn Phạm vi ở mục 8.</p>
               <label class="flex items-center gap-2 text-cyan-700 font-semibold cursor-pointer border-t pt-2">
                 <input type="checkbox" id="pBudgetSubmitProposal" data-evt-change="onBudgetDeptPermChange" data-args='[]'> Quyền gửi phê duyệt Ngân sách đề xuất
               </label>
-              <p class="text-[10px] text-gray-500 leading-tight">CHỈ bấm được "Gửi phê duyệt" (đơn + hàng loạt) cho dòng Nháp ở tab Đề xuất, trong đúng Phạm vi Ngân sách (mục 7) — không tạo/sửa/xóa được gì. Bắt buộc chọn Phạm vi ở mục 7.</p>
+              <p class="text-[10px] text-gray-500 leading-tight">CHỈ bấm được "Gửi phê duyệt" (đơn + hàng loạt) cho dòng Nháp ở tab Đề xuất, trong đúng Phạm vi Ngân sách (mục 8) — không tạo/sửa/xóa được gì. Bắt buộc chọn Phạm vi ở mục 8.</p>
               <label class="flex items-center gap-2 text-cyan-700 font-semibold cursor-pointer border-t pt-2">
                 <input type="checkbox" id="pBudgetSubmitApproved" data-evt-change="onBudgetDeptPermChange" data-args='[]'> Quyền gửi phê duyệt Ngân sách phê duyệt
               </label>
-              <p class="text-[10px] text-gray-500 leading-tight">CHỈ bấm được "Gửi phê duyệt" (đơn + hàng loạt) cho dòng Nháp ở tab Phê duyệt, trong đúng Phạm vi Ngân sách (mục 7) — không tạo/sửa/xóa được gì. Bắt buộc chọn Phạm vi ở mục 7.</p>
+              <p class="text-[10px] text-gray-500 leading-tight">CHỈ bấm được "Gửi phê duyệt" (đơn + hàng loạt) cho dòng Nháp ở tab Phê duyệt, trong đúng Phạm vi Ngân sách (mục 8) — không tạo/sửa/xóa được gì. Bắt buộc chọn Phạm vi ở mục 8.</p>
+              </div>
             </div>
 
-            <div class="bg-white p-3 rounded border space-y-2">
+            <div data-subtab-panel="userPerms:docs" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+<div class="bg-white p-3 rounded border space-y-2">
               <div class="flex justify-between items-center border-b pb-1">
                 <h4 class="font-bold text-blue-800 text-xs">2. Upload / Trình Ký</h4>
                 <label class="flex items-center gap-1 font-bold text-blue-700 cursor-pointer text-[11px]">
@@ -834,8 +851,11 @@
               <div id="pDownloadDeptContainer" class="space-y-1 pl-1 max-h-36 overflow-y-auto"></div>
             </div>
 
-            <div class="bg-white p-3 rounded border space-y-2">
+            </div>
+
+            <div data-subtab-panel="userPerms:contract" class="bg-white p-3 rounded border space-y-2">
               <h4 class="font-bold text-orange-800 border-b pb-1 text-xs">6. Hợp đồng &amp; Bảo lãnh</h4>
+              <div class="perm-columns">
               <label class="flex items-center gap-2 text-orange-700 font-semibold cursor-pointer">
                 <input type="checkbox" id="pContractManager"> Người quản lý Hợp đồng (toàn quyền module)
               </label>
@@ -879,6 +899,8 @@
                 <input type="checkbox" id="pContractRelatedUnitManager"> Quản lý Đơn vị liên quan
               </label>
               <p class="text-[10px] text-gray-500 leading-tight">Thao tác được tab "🔗 Đơn vị liên quan" (gán/sao chép "Đơn vị liên quan được xem" cho người dùng khác) — quyền riêng, không cần "Người quản lý Hợp đồng" và KHÔNG mặc nhiên xem được dữ liệu Hợp đồng/Bảo lãnh.</p>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
               <div class="border-t pt-2 space-y-1.5">
                 <div class="flex justify-between items-center">
                   <span class="font-semibold text-orange-700">Phạm vi Công ty được tạo</span>
@@ -897,9 +919,11 @@
                 </div>
                 <div id="pContractDeptContainer" class="space-y-1 pl-1 max-h-28 overflow-y-auto"></div>
               </div>
+              </div>
             </div>
           </div>
 
+          <div data-subtab-panel="userPerms:scope" class="grid grid-cols-1 lg:grid-cols-2 gap-3">
           <div class="bg-white p-3 rounded border space-y-2 text-xs">
             <h4 class="font-bold text-teal-800 border-b pb-1 text-xs">7. Phạm vi tự phục vụ Bản quyền (Ngân sách + Kỳ mua)</h4>
             <p class="text-[11px] text-gray-500">Nếu gán phạm vi, tài khoản này (không phải Admin) sẽ đăng nhập thẳng vào Cổng tự phục vụ để tự lập dự trù ngân sách / đăng ký mua trong đúng phạm vi được gán, ở các Kỳ Admin đã tạo và gán phạm vi khớp.</p>
@@ -933,9 +957,10 @@
               <select id="userBudgetScopeOrgUnitId" class="w-full border p-1.5 rounded text-xs bg-white"></select>
             </div>
           </div>
+          </div>
 
           <div class="flex justify-end gap-2 pt-2">
-            <button type="button" data-evt-click="resetUserForm" data-args='[]' class="bg-gray-400 text-white px-4 py-1.5 rounded text-xs font-bold">Hủy</button>
+            <button type="button" data-evt-click="cancelUserForm" data-args='[]' class="bg-gray-400 text-white px-4 py-1.5 rounded text-xs font-bold">Hủy</button>
             <button id="btnSaveUser" type="submit" class="btn-primary px-6 py-1.5 rounded text-xs font-bold">+ Thêm Vào Danh Sách</button>
           </div>
         </form>
@@ -960,9 +985,13 @@
           </div>
         </div>
 
-        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 my-3 border-t pt-3">
+      </div>
+
+      <div data-subtab-panel="adminUsers:list" class="bg-slate-50 p-4 rounded border border-slate-300">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-3">
           <h4 class="font-bold text-sm text-gray-800">Danh Sách Tài Khoản & Quyền Hạn</h4>
           <div class="flex flex-wrap gap-2 text-xs">
+            <button type="button" data-evt-click="startCreateUser" data-args='[]' class="btn-primary px-2.5 py-1.5 rounded font-semibold transition">+ Thêm Tài Khoản</button>
             <button type="button" data-evt-click="downloadUserTemplate" data-args='[]' class="btn-secondary px-2.5 py-1.5 rounded font-semibold transition">📄 Tải File Excel Mẫu</button>
             <button type="button" data-evt-click="exportUsersXlsx" data-args='[]' class="btn-secondary px-2.5 py-1.5 rounded font-semibold transition">📤 Xuất Excel</button>
             <label class="btn-secondary px-2.5 py-1.5 rounded font-semibold cursor-pointer transition">
@@ -1000,7 +1029,7 @@
            vào). Các hàm render/save/delete của từng mục con GIỮ NGUYÊN không
            đổi — chỉ đổi vị trí hiển thị trong DOM. -->
       <div id="adminSubCatalog" class="hidden space-y-4">
-        <div class="flex gap-1.5 border-b pb-2 flex-wrap">
+        <div class="subtab-bar subtab-bar-nested">
           <button id="btnCatalogSubDept" data-evt-click="switchCatalogSubTab" data-args='["dept"]' class="nav-tab text-xs px-3 py-1.5 rounded font-semibold">🏢 Phòng ban</button>
           <button id="btnCatalogSubDoccat" data-evt-click="switchCatalogSubTab" data-args='["doccat"]' class="nav-tab text-xs px-3 py-1.5 rounded font-semibold">🏷️ Phân loại tài liệu</button>
           <button id="btnCatalogSubOrg" data-evt-click="switchCatalogSubTab" data-args='["org"]' class="nav-tab text-xs px-3 py-1.5 rounded font-semibold">🏬 Tổ chức công ty</button>
@@ -1121,8 +1150,12 @@
       <!-- /Sub-tab: Quản Lý Danh Mục -->
 
       <!-- Sub-tab: Quy Trình & Luồng Duyệt -->
-      <div id="adminSubWorkflow" class="hidden space-y-6">
-        <div class="bg-emerald-50 p-4 rounded border border-emerald-200 space-y-3">
+      <div id="adminSubWorkflow" class="hidden space-y-4">
+        <div class="subtab-bar subtab-bar-nested" data-subtab-bar="workflow">
+          <button type="button" data-subtab="assign" data-evt-click="switchSubTab" data-args='["workflow","assign"]' class="nav-tab">🏢 Gán Quy Trình Theo Phòng Ban</button>
+          <button type="button" data-subtab="templates" data-evt-click="switchSubTab" data-args='["workflow","templates"]' class="nav-tab">🛠️ Mẫu Quy Trình</button>
+        </div>
+        <div data-subtab-panel="workflow:assign" class="bg-emerald-50 p-4 rounded border border-emerald-200 space-y-3">
           <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-2">
             <div>
               <h3 class="font-bold text-emerald-900 text-base flex items-center gap-2">
@@ -1132,10 +1165,10 @@
             </div>
             <button data-evt-click="saveAllDeptWorkflows" data-args='[]' class="shrink-0 btn-primary text-xs px-4 py-2 rounded font-bold">💾 Lưu Tất Cả Cấu Hình</button>
           </div>
-          <div id="deptWorkflowConfigContainer" class="space-y-4"></div>
+          <div id="deptWorkflowConfigContainer" class="grid grid-cols-1 xl:grid-cols-2 gap-3"></div>
         </div>
 
-        <div class="bg-slate-50 p-4 rounded border space-y-4">
+        <div data-subtab-panel="workflow:templates" class="bg-slate-50 p-4 rounded border space-y-4">
           <h3 class="font-bold text-slate-800 text-base">🛠️ Định Nghĩa Mẫu Quy Trình (Workflow Templates)</h3>
 
           <form data-evt-submit="saveWorkflowTemplate" data-args='[{"__live__":"event"}]' class="bg-white p-3 rounded border space-y-3">
@@ -1186,14 +1219,19 @@
            module (License/Ngân sách/CNTT), không cấu hình được gì ở đây;
            khác hẳn tab "Quy Trình & Luồng Duyệt" ở trên (dùng để cấu hình ai
            duyệt tài liệu theo phòng ban). Nội dung tĩnh, không gọi API. -->
-      <div id="adminSubProcessDocs" class="hidden space-y-6">
+      <div id="adminSubProcessDocs" class="hidden space-y-4">
+        <div class="subtab-bar subtab-bar-nested" data-subtab-bar="processDocs">
+          <button type="button" data-subtab="license" data-evt-click="switchSubTab" data-args='["processDocs","license"]' class="nav-tab">🔑 Bản quyền phần mềm</button>
+          <button type="button" data-subtab="budget" data-evt-click="switchSubTab" data-args='["processDocs","budget"]' class="nav-tab">💵 Ngân sách</button>
+          <button type="button" data-subtab="it" data-evt-click="switchSubTab" data-args='["processDocs","it"]' class="nav-tab">💻 Dịch vụ CNTT</button>
+        </div>
         <div class="bg-blue-50 border border-blue-200 rounded p-3 text-xs text-blue-900 flex gap-2">
           <span>📘</span>
           <span>Mục này chỉ để <b>xem/tham khảo</b> sơ đồ quy trình nghiệp vụ của 3 module — khác với tab <b>"🔄 Quy Trình &amp; Luồng Duyệt"</b> ở trên (dùng để <i>cấu hình</i> ai duyệt tài liệu theo từng phòng ban).</span>
         </div>
 
         <!-- License -->
-        <div class="bg-white p-4 rounded border space-y-3">
+        <div data-subtab-panel="processDocs:license" class="bg-white p-4 rounded border space-y-3">
           <h3 class="font-bold text-indigo-900 text-base flex items-center gap-2">🔑 Quản lý Bản quyền phần mềm (License)</h3>
           <p class="text-xs text-gray-600">Danh mục nền tảng → Kỳ mua → Đăng ký mua → Phát hành → Phân bổ/Cấp phát → Gia hạn hoặc Thu hồi</p>
           <div class="overflow-x-auto bg-gray-50 border rounded p-2">
@@ -1265,7 +1303,7 @@
         </div>
 
         <!-- Ngân sách -->
-        <div class="bg-white p-4 rounded border space-y-3">
+        <div data-subtab-panel="processDocs:budget" class="bg-white p-4 rounded border space-y-3">
           <h3 class="font-bold text-emerald-900 text-base flex items-center gap-2">💵 Quản lý Ngân sách (Đề xuất → Phê duyệt → Sử dụng)</h3>
           <p class="text-xs text-gray-600">3 giai đoạn ĐỘC LẬP — chỉ nối nhau ở đúng 1 điểm: duyệt 1 dòng Phê duyệt sẽ tự sinh 1 dòng Sử dụng</p>
           <div class="overflow-x-auto bg-gray-50 border rounded p-2">
@@ -1344,7 +1382,7 @@
         </div>
 
         <!-- CNTT -->
-        <div class="bg-white p-4 rounded border space-y-3">
+        <div data-subtab-panel="processDocs:it" class="bg-white p-4 rounded border space-y-3">
           <h3 class="font-bold text-orange-900 text-base flex items-center gap-2">💻 Quản lý Dịch vụ CNTT (nhắc hạn tự động)</h3>
           <p class="text-xs text-gray-600">Đầu mục có hạn dùng → Cấu hình ngưỡng nhắc → Engine quét hàng ngày → Gửi email đúng người, đúng lúc, không trùng</p>
           <div class="overflow-x-auto bg-gray-50 border rounded p-2">
@@ -1519,7 +1557,7 @@
     <!-- 1 hàng tab phẳng, bấm thẳng vào mục cần — thay cho nhóm pill 2 tầng
          trước đây (Danh mục/Vận hành/Mua sắm & Ngân sách + tab con), vốn bị
          phản hồi là rối vì phải bấm 2 lần mới tới đúng mục. -->
-    <div id="licenseSubNavRow" class="flex gap-1 border-b border-gray-200 flex-wrap">
+    <div id="licenseSubNavRow" class="subtab-bar">
       <button id="btnLicenseSubEmp" data-evt-click="switchLicenseSubTab" data-args='["emp"]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">👤 Nhân viên</button>
       <button id="btnLicenseSubSoftware" data-evt-click="switchLicenseSubTab" data-args='["software"]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">💽 Phần mềm</button>
       <button id="btnLicenseSubBatch" data-evt-click="switchLicenseSubTab" data-args='["batch"]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">📜 Phát hành license</button>
@@ -1647,7 +1685,11 @@
 
     <!-- Sub-tab: Phân bổ -->
     <div id="licenseSubAlloc" class="hidden space-y-3">
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-gray-50 p-3 rounded border text-xs">
+      <div class="subtab-bar subtab-bar-nested" data-subtab-bar="licAlloc">
+        <button type="button" data-subtab="list" data-evt-click="switchSubTab" data-args='["licAlloc","list"]' class="nav-tab">📦 Danh sách phân bổ</button>
+        <button type="button" data-subtab="requests" data-evt-click="switchSubTab" data-args='["licAlloc","requests"]' class="nav-tab">📁 Yêu cầu hàng loạt <span id="licAllocPendingBadge" class="subtab-badge hidden"></span></button>
+      </div>
+      <div data-subtab-panel="licAlloc:list" class="grid grid-cols-1 sm:grid-cols-3 gap-2 bg-gray-50 p-3 rounded border text-xs">
         <div>
           <label class="block font-semibold text-gray-600 mb-1">Công ty</label>
           <select id="allocFilterCompany" data-evt-change="resetPageAndRerender" data-args='["allocTable","renderAllocTable"]' class="w-full border p-1.5 rounded bg-white"></select>
@@ -1661,7 +1703,7 @@
           <input id="allocFilterSearch" type="text" data-evt-input="resetPageAndRerender" data-args='["allocTable","renderAllocTable"]' placeholder="Tên nhân viên, mã license..." class="w-full border p-1.5 rounded">
         </div>
       </div>
-      <div class="flex flex-wrap gap-2">
+      <div data-subtab-panel="licAlloc:list" class="flex flex-wrap gap-2">
         <button data-evt-click="openAllocModal" data-args='[]' class="btn-primary px-2.5 py-1.5 rounded font-semibold transition text-xs">+ Thêm phân bổ</button>
         <button data-evt-click="openAllocByEmpModal" data-args='[]' class="btn-primary px-2.5 py-1.5 rounded font-semibold transition text-xs">👤 Gán nhiều license cho 1 người</button>
         <button data-evt-click="openBulkAllocateModal" data-args='[]' class="btn-primary px-2.5 py-1.5 rounded font-semibold transition text-xs">📋 Cấp phát hàng loạt theo nhân sự</button>
@@ -1672,7 +1714,7 @@
       </div>
 
       <!-- Danh sách Yêu cầu cấp phát hàng loạt (từ file) — chờ duyệt/đã xử lý -->
-      <div class="bg-white border rounded-lg p-3">
+      <div data-subtab-panel="licAlloc:requests" class="bg-white border rounded-lg p-3">
         <h4 class="font-bold text-gray-800 text-sm mb-2">📁 Yêu cầu cấp phát hàng loạt (từ file)</h4>
         <div class="overflow-x-auto">
           <table class="w-full border-collapse border bg-white text-xs">
@@ -1690,7 +1732,7 @@
           </table>
         </div>
       </div>
-      <div class="overflow-x-auto">
+      <div data-subtab-panel="licAlloc:list" class="overflow-x-auto">
         <table class="w-full border-collapse border bg-white text-xs">
           <thead>
             <tr class="bg-gray-100 text-left">
@@ -1711,7 +1753,7 @@
           <tbody id="allocTableBody"></tbody>
         </table>
       </div>
-      <div id="allocTablePaginationBox" class="flex flex-col sm:flex-row justify-between items-center gap-3 bg-gray-50 p-3 rounded border text-xs text-gray-700"></div>
+      <div data-subtab-panel="licAlloc:list" id="allocTablePaginationBox" class="flex flex-col sm:flex-row justify-between items-center gap-3 bg-gray-50 p-3 rounded border text-xs text-gray-700"></div>
     </div>
 
     <!-- Sub-tab: Thu hồi theo nhân viên -->
@@ -1839,14 +1881,18 @@
 
     <!-- Sub-tab: Phát hành đăng ký mua (Admin quản lý Kỳ mua) -->
     <div id="licenseSubRounds" class="hidden space-y-4">
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="subtab-bar subtab-bar-nested" data-subtab-bar="licRounds">
+        <button type="button" data-subtab="rounds" data-evt-click="switchSubTab" data-args='["licRounds","rounds"]' class="nav-tab">📋 Kỳ mua</button>
+        <button type="button" data-subtab="approve" data-evt-click="switchSubTab" data-args='["licRounds","approve"]' class="nav-tab">✅ Duyệt đăng ký mua <span id="licRoundsPendingBadge" class="subtab-badge hidden"></span></button>
+      </div>
+      <div data-subtab-panel="licRounds:rounds" class="flex flex-wrap items-center gap-2">
         <button data-evt-click="openRoundModal" data-args='[]' class="btn-primary px-2.5 py-1.5 rounded font-semibold transition text-xs">+ Tạo kỳ mua mới</button>
         <label class="text-xs font-semibold text-gray-600 ml-2">Chọn kỳ:</label>
         <select id="purchaseRoundJumpSelect" data-evt-change="jumpToRoundAndReset" data-args='["purchase", {"__live__":"el"}]' class="border p-1.5 rounded bg-white text-xs"></select>
       </div>
-      <div id="roundsListContainer" class="space-y-3"></div>
+      <div data-subtab-panel="licRounds:rounds" id="roundsListContainer" class="space-y-3"></div>
 
-      <div class="border-t pt-4">
+      <div data-subtab-panel="licRounds:approve">
         <h3 class="font-bold text-gray-800 text-sm mb-2">Duyệt đăng ký mua</h3>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-gray-50 p-3 rounded border text-xs mb-2">
           <div>
@@ -1966,7 +2012,7 @@
         </div>
       </div>
 
-      <div class="flex flex-wrap gap-0.5 bg-white border rounded-xl px-1 pt-1 pb-0.5">
+      <div class="subtab-bar subtab-bar-nested">
         <button id="btnLicRepTab1" data-evt-click="switchLicenseReportTab" data-args='[1]' class="nav-tab active text-xs px-3 py-2 font-semibold whitespace-nowrap">1. Người dùng</button>
         <button id="btnLicRepTab2" data-evt-click="switchLicenseReportTab" data-args='[2]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">2. Kỳ mua</button>
         <button id="btnLicRepTab3" data-evt-click="switchLicenseReportTab" data-args='[3]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">3. Vừa cấp</button>
@@ -1997,8 +2043,12 @@
             <div id="licRepUsageTotalUsers" class="text-xl font-bold text-gray-900">—</div>
           </div>
         </div>
-        <div id="licRepUsageChart" class="overflow-x-auto"></div>
-        <div class="overflow-x-auto mt-2">
+        <div class="subtab-bar subtab-bar-nested" data-subtab-bar="licRepUsage">
+          <button type="button" data-subtab="unit" data-evt-click="switchSubTab" data-args='["licRepUsage","unit"]' class="nav-tab">Theo đơn vị</button>
+          <button type="button" data-subtab="software" data-evt-click="switchSubTab" data-args='["licRepUsage","software"]' class="nav-tab">Theo phần mềm</button>
+        </div>
+        <div data-subtab-panel="licRepUsage:unit" id="licRepUsageChart" class="overflow-x-auto mt-2"></div>
+        <div data-subtab-panel="licRepUsage:unit" class="overflow-x-auto mt-2">
           <table class="w-full border-collapse border bg-white text-xs">
             <thead><tr class="bg-gray-100 text-left">
               <th class="border p-2">Đơn vị</th><th class="border p-2 text-center">Số mã đang dùng</th><th class="border p-2 text-center">Số người dùng</th>
@@ -2006,7 +2056,7 @@
             <tbody id="licRepUsageTableBody"></tbody>
           </table>
         </div>
-        <div class="mt-3">
+        <div data-subtab-panel="licRepUsage:software" class="mt-3">
           <h4 class="font-semibold text-gray-700 text-xs mb-1">Theo phần mềm</h4>
           <div class="overflow-x-auto">
             <table class="w-full border-collapse border bg-white text-xs">
@@ -2115,8 +2165,12 @@
             <div id="licRepUsageStatusPct" class="text-xl font-bold text-gray-900">—</div>
           </div>
         </div>
-        <div id="licRepUsageStatusBar" class="overflow-x-auto"></div>
-        <div class="overflow-x-auto mt-2">
+        <div class="subtab-bar subtab-bar-nested" data-subtab-bar="licRepStatus">
+          <button type="button" data-subtab="software" data-evt-click="switchSubTab" data-args='["licRepStatus","software"]' class="nav-tab">Theo phần mềm</button>
+          <button type="button" data-subtab="unused" data-evt-click="switchSubTab" data-args='["licRepStatus","unused"]' class="nav-tab">Mã chưa sử dụng</button>
+        </div>
+        <div data-subtab-panel="licRepStatus:software" id="licRepUsageStatusBar" class="overflow-x-auto mt-2"></div>
+        <div data-subtab-panel="licRepStatus:software" class="overflow-x-auto mt-2">
           <table class="w-full border-collapse border bg-white text-xs">
             <thead><tr class="bg-gray-100 text-left">
               <th class="border p-2">Phần mềm</th><th class="border p-2">Công ty</th><th class="border p-2 text-center">Tổng đã cấp</th><th class="border p-2 text-center">Đang sử dụng</th><th class="border p-2 text-center">Chưa sử dụng</th><th class="border p-2 text-center">Tỷ lệ sử dụng</th>
@@ -2124,7 +2178,7 @@
             <tbody id="licRepUsageStatusTableBody"></tbody>
           </table>
         </div>
-        <div class="mt-3">
+        <div data-subtab-panel="licRepStatus:unused" class="mt-3">
           <h4 class="font-semibold text-gray-700 text-xs mb-1">Danh sách mã chưa sử dụng (còn trống)</h4>
           <div class="overflow-x-auto">
             <table class="w-full border-collapse border bg-white text-xs">
@@ -2343,10 +2397,10 @@
 
   <!-- Màn hình 5: Module Báo cáo — tổng hợp số liệu theo phân hệ nghiệp vụ -->
   <div id="reportsSection" class="hidden space-y-5">
-    <div class="inline-flex bg-gray-100 border border-gray-200 rounded-lg p-1 gap-1">
-      <button id="btnReportsSubDoc" data-evt-click="switchReportsSubsystem" data-args='["doc"]' class="text-xs px-3.5 py-1.5 rounded-md font-semibold">📂 Tài liệu</button>
-      <button id="btnReportsSubLicense" data-evt-click="switchReportsSubsystem" data-args='["license"]' class="text-xs px-3.5 py-1.5 rounded-md font-semibold">🔑 Bản quyền</button>
-      <button id="btnReportsSubBudget2" data-evt-click="switchReportsSubsystem" data-args='["budget2"]' class="text-xs px-3.5 py-1.5 rounded-md font-semibold">💵 Ngân sách</button>
+    <div class="subtab-bar">
+      <button id="btnReportsSubDoc" data-evt-click="switchReportsSubsystem" data-args='["doc"]' class="nav-tab">📂 Tài liệu</button>
+      <button id="btnReportsSubLicense" data-evt-click="switchReportsSubsystem" data-args='["license"]' class="nav-tab">🔑 Bản quyền</button>
+      <button id="btnReportsSubBudget2" data-evt-click="switchReportsSubsystem" data-args='["budget2"]' class="nav-tab">💵 Ngân sách</button>
     </div>
 
     <!-- ===== Báo cáo Tài liệu ===== -->
@@ -2369,7 +2423,11 @@
           <div id="repDocRejected" class="text-2xl font-bold text-red-600">—</div>
         </div>
       </div>
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+      <div class="subtab-bar subtab-bar-nested mt-4" data-subtab-bar="repDoc">
+        <button type="button" data-subtab="overview" data-evt-click="switchSubTab" data-args='["repDoc","overview"]' class="nav-tab">Phòng ban & Trạng thái</button>
+        <button type="button" data-subtab="time" data-evt-click="switchSubTab" data-args='["repDoc","time"]' class="nav-tab">Thời gian duyệt</button>
+      </div>
+      <div data-subtab-panel="repDoc:overview" class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
         <div class="bg-white border rounded-xl p-4 shadow-sm">
           <h3 class="text-sm font-bold text-gray-800">Tài liệu theo phòng ban</h3>
           <p class="text-xs text-gray-500 mb-3">Số lượng tài liệu đang quản lý (chưa xóa), theo phòng ban</p>
@@ -2381,7 +2439,7 @@
           <div id="chartDocStatus" class="overflow-x-auto"></div>
         </div>
       </div>
-      <div class="bg-white border rounded-xl p-4 shadow-sm mt-4">
+      <div data-subtab-panel="repDoc:time" class="bg-white border rounded-xl p-4 shadow-sm mt-4">
         <h3 class="text-sm font-bold text-gray-800">Thời gian duyệt trung bình theo bước</h3>
         <p class="text-xs text-gray-500 mb-3">Số ngày trung bình tài liệu nằm ở mỗi bước trước khi được xử lý — bước nào cao là điểm nghẽn</p>
         <div id="chartDocStep" class="overflow-x-auto"></div>
@@ -2417,7 +2475,13 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+      <div class="subtab-bar subtab-bar-nested mt-4" data-subtab-bar="repLic">
+        <button type="button" data-subtab="license" data-evt-click="switchSubTab" data-args='["repLic","license"]' class="nav-tab">Tình trạng bản quyền</button>
+        <button type="button" data-subtab="cost" data-evt-click="switchSubTab" data-args='["repLic","cost"]' class="nav-tab">Dự trù & Chi phí</button>
+        <button type="button" data-subtab="compare" data-evt-click="switchSubTab" data-args='["repLic","compare"]' class="nav-tab">Kế hoạch vs Thực tế</button>
+        <button type="button" data-subtab="company" data-evt-click="switchSubTab" data-args='["repLic","company"]' class="nav-tab">Theo công ty</button>
+      </div>
+      <div data-subtab-panel="repLic:license" class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
         <div class="bg-white border rounded-xl p-4 shadow-sm">
           <h3 class="text-sm font-bold text-gray-800">License theo công ty</h3>
           <p class="text-xs text-gray-500 mb-3">Tổng số mã đang sở hữu, top 6 công ty</p>
@@ -2429,7 +2493,7 @@
           <div id="chartLicExpiry" class="overflow-x-auto"></div>
         </div>
       </div>
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+      <div data-subtab-panel="repLic:cost" class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
         <div class="bg-white border rounded-xl p-4 shadow-sm">
           <h3 class="text-sm font-bold text-gray-800">Ngân sách dự trù so với đang dùng</h3>
           <p class="text-xs text-gray-500 mb-3">Theo đơn vị trực thuộc, kỳ ngân sách gần nhất</p>
@@ -2441,7 +2505,7 @@
           <div id="chartSpend" class="overflow-x-auto"></div>
         </div>
       </div>
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+      <div data-subtab-panel="repLic:compare" class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
         <div class="bg-white border rounded-xl p-4 shadow-sm">
           <h3 class="text-sm font-bold text-gray-800">Ngân sách CAPEX/OPEX: Kế hoạch vs Thực tế</h3>
           <p class="text-xs text-gray-500 mb-3">Gộp toàn bộ hạng mục có dự trù đã duyệt hoặc đã mua thực tế</p>
@@ -2453,7 +2517,7 @@
           <div id="tableBudgetItemComparison" class="overflow-x-auto"></div>
         </div>
       </div>
-      <div class="bg-white border rounded-xl p-4 shadow-sm mt-4">
+      <div data-subtab-panel="repLic:company" class="bg-white border rounded-xl p-4 shadow-sm mt-4">
         <h3 class="text-sm font-bold text-gray-800">Ngân sách theo Công ty: Kế hoạch vs Thực tế</h3>
         <p class="text-xs text-gray-500 mb-3">Kế hoạch suy ra qua đơn vị trực thuộc của dự trù đã duyệt; Thực tế lấy từ Công ty gán khi ghi nhận mua — "Chưa phân bổ" là các lần mua chung không gán công ty cụ thể</p>
         <div id="tableBudgetByCompany" class="overflow-x-auto"></div>
@@ -2514,18 +2578,22 @@
     <div class="bg-white border rounded-xl p-4 shadow-sm">
       <h2 class="text-lg font-bold text-gray-900">💰 Ngân sách &amp; Kỳ mua</h2>
       <p class="text-xs text-gray-500">Phạm vi của bạn: <span id="portalScopeLabel" class="font-semibold text-teal-700"></span></p>
-      <div class="flex gap-2 mt-3 border-b">
-        <button id="btnPortalSubBudget" data-evt-click="switchPortalSubTab" data-args='["budget"]' class="px-3 py-2 text-xs font-bold border-b-2 border-teal-600 text-teal-700">Ngân sách dự trù</button>
-        <button id="btnPortalSubPurchase" data-evt-click="switchPortalSubTab" data-args='["purchase"]' class="px-3 py-2 text-xs font-bold border-b-2 border-transparent text-gray-500">Kỳ mua đăng ký</button>
+      <div class="subtab-bar subtab-bar-nested mt-3">
+        <button id="btnPortalSubBudget" data-evt-click="switchPortalSubTab" data-args='["budget"]' class="nav-tab">Ngân sách dự trù</button>
+        <button id="btnPortalSubPurchase" data-evt-click="switchPortalSubTab" data-args='["purchase"]' class="nav-tab">Kỳ mua đăng ký</button>
       </div>
     </div>
 
     <div id="portalSubBudget" class="space-y-4">
+      <div class="subtab-bar subtab-bar-nested" data-subtab-bar="portalBudget">
+        <button type="button" data-subtab="rounds" data-evt-click="switchSubTab" data-args='["portalBudget","rounds"]' class="nav-tab">📋 Kỳ ngân sách</button>
+        <button type="button" data-subtab="sent" data-evt-click="switchSubTab" data-args='["portalBudget","sent"]' class="nav-tab">📤 Dự trù đã gửi</button>
+      </div>
       <div class="flex justify-end">
         <button type="button" data-evt-click="openPortalBudgetRegModal" data-args='[]' class="btn-primary px-3 py-1.5 rounded text-xs font-bold">+ Lập dự trù</button>
       </div>
-      <div id="portalBudgetRoundsContainer" class="space-y-3"></div>
-      <div class="bg-white border rounded-xl p-4 shadow-sm">
+      <div data-subtab-panel="portalBudget:rounds" id="portalBudgetRoundsContainer" class="space-y-3"></div>
+      <div data-subtab-panel="portalBudget:sent" class="bg-white border rounded-xl p-4 shadow-sm">
         <h3 class="text-sm font-bold text-gray-800 mb-2">Dự trù đã gửi</h3>
         <div class="overflow-x-auto">
           <table class="w-full text-xs border-collapse">
@@ -2545,11 +2613,15 @@
     </div>
 
     <div id="portalSubPurchase" class="hidden space-y-4">
+      <div class="subtab-bar subtab-bar-nested" data-subtab-bar="portalPurchase">
+        <button type="button" data-subtab="rounds" data-evt-click="switchSubTab" data-args='["portalPurchase","rounds"]' class="nav-tab">📋 Kỳ mua</button>
+        <button type="button" data-subtab="sent" data-evt-click="switchSubTab" data-args='["portalPurchase","sent"]' class="nav-tab">📤 Đăng ký đã gửi</button>
+      </div>
       <div class="flex justify-end">
         <button type="button" data-evt-click="openPortalPurchaseRegModal" data-args='[]' class="btn-primary px-3 py-1.5 rounded text-xs font-bold">+ Đăng ký mua</button>
       </div>
-      <div id="portalPurchaseRoundsContainer" class="space-y-3"></div>
-      <div class="bg-white border rounded-xl p-4 shadow-sm">
+      <div data-subtab-panel="portalPurchase:rounds" id="portalPurchaseRoundsContainer" class="space-y-3"></div>
+      <div data-subtab-panel="portalPurchase:sent" class="bg-white border rounded-xl p-4 shadow-sm">
         <h3 class="text-sm font-bold text-gray-800 mb-2">Đăng ký đã gửi</h3>
         <div class="overflow-x-auto">
           <table class="w-full text-xs border-collapse">
@@ -2571,7 +2643,7 @@
 
   <!-- MODULE: Quản lý CNTT (theo dõi hạn dịch vụ/bản quyền + nhắc email tự động) -->
   <div id="itAssetsSection" class="hidden space-y-4">
-    <div class="flex gap-1 border-b border-gray-200 flex-wrap">
+    <div class="subtab-bar">
       <button id="btnItSubItems" data-evt-click="switchItAssetsSubTab" data-args='["items"]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">🖥️ Đầu mục theo dõi</button>
       <button id="btnItSubCategories" data-evt-click="switchItAssetsSubTab" data-args='["categories"]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">📁 Danh mục</button>
       <button id="btnItSubConfig" data-evt-click="switchItAssetsSubTab" data-args='["config"]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">⏰ Cấu hình nhắc hẹn</button>
@@ -2679,7 +2751,7 @@
        rộng ra xem Phụ lục + cây Bảo lãnh liên quan) và "Bảo lãnh phát hành"
        (danh sách phẳng toàn bộ bảo lãnh, có tham chiếu ngược). -->
   <div id="contractSection" class="hidden space-y-4">
-    <div class="flex gap-1 border-b border-gray-200 flex-wrap">
+    <div class="subtab-bar">
       <button id="btnContractSubContracts" data-evt-click="switchContractSubTab" data-args='["contracts"]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">📄 Hợp đồng</button>
       <button id="btnContractSubGuarantees" data-evt-click="switchContractSubTab" data-args='["guarantees"]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">🛡️ Bảo lãnh phát hành</button>
       <button id="btnContractSubCatalog" data-evt-click="switchContractSubTab" data-args='["catalog"]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">📋 Danh mục</button>
@@ -2747,7 +2819,7 @@
 
     <!-- Sub-tab: Báo cáo -->
     <div id="contractSubReports" class="hidden space-y-4">
-      <div class="flex gap-1 border-b border-gray-200 flex-wrap">
+      <div class="subtab-bar subtab-bar-nested">
         <button id="btnCtrRepTab1" data-evt-click="switchContractReportTab" data-args='[1]' class="nav-tab active text-xs px-3 py-2 font-semibold whitespace-nowrap">1. Tổng quan</button>
         <button id="btnCtrRepTab2" data-evt-click="switchContractReportTab" data-args='[2]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">2. Hợp đồng sắp hết hạn</button>
         <button id="btnCtrRepTab3" data-evt-click="switchContractReportTab" data-args='[3]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">3. Bảo lãnh sắp hết hạn</button>
@@ -2887,18 +2959,11 @@
          còn cho gõ tự do. Quản lý (thêm/sửa/ngừng dùng) chỉ contractManager/
          Admin, ai cũng xem được danh sách. -->
     <div id="contractSubCatalog" class="hidden space-y-4">
-      <div id="ctrCatalogAddBox" class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-gray-50 p-3 rounded border">
-        <div class="flex gap-2">
-          <input id="ctrCatalogNewCounterparty" type="text" placeholder="Thêm Đối tác mới..." class="flex-1 border p-1.5 rounded text-xs">
-          <button data-evt-click="addCtrCatalogItem" data-args='["counterparties"]' class="btn-primary px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap">+ Thêm</button>
-        </div>
-        <div class="flex gap-2">
-          <input id="ctrCatalogNewIssuer" type="text" placeholder="Thêm Đơn vị phát hành mới..." class="flex-1 border p-1.5 rounded text-xs">
-          <button data-evt-click="addCtrCatalogItem" data-args='["issuers"]' class="btn-primary px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap">+ Thêm</button>
-        </div>
+      <div class="subtab-bar subtab-bar-nested" data-subtab-bar="ctrCatalog">
+        <button type="button" data-subtab="counterparties" data-evt-click="switchSubTab" data-args='["ctrCatalog","counterparties"]' class="nav-tab">🤝 Đối tác</button>
+        <button type="button" data-subtab="issuers" data-evt-click="switchSubTab" data-args='["ctrCatalog","issuers"]' class="nav-tab">🏦 Đơn vị phát hành</button>
       </div>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div class="bg-white border rounded-xl p-3">
+        <div data-subtab-panel="ctrCatalog:counterparties" class="bg-white border rounded-xl p-3">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
             <div class="font-bold text-sm text-gray-700">🤝 Đối tác <span class="text-gray-400 font-normal">(dùng cho Hợp đồng)</span></div>
             <div class="flex flex-wrap gap-1.5 text-[11px]">
@@ -2909,9 +2974,13 @@
               <button data-evt-click="exportCtrCatalogXlsx" data-args='["counterparties"]' class="btn-secondary px-2 py-1 rounded font-semibold whitespace-nowrap">📤 Xuất file</button>
             </div>
           </div>
+          <div class="ctrCatalogAddBox flex gap-2 mb-3">
+            <input id="ctrCatalogNewCounterparty" type="text" placeholder="Thêm Đối tác mới..." class="flex-1 border p-1.5 rounded text-xs">
+            <button data-evt-click="addCtrCatalogItem" data-args='["counterparties"]' class="btn-primary px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap">+ Thêm</button>
+          </div>
           <div id="ctrCounterpartyList"></div>
         </div>
-        <div class="bg-white border rounded-xl p-3">
+        <div data-subtab-panel="ctrCatalog:issuers" class="bg-white border rounded-xl p-3">
           <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
             <div class="font-bold text-sm text-gray-700">🏦 Đơn vị phát hành <span class="text-gray-400 font-normal">(dùng cho Bảo lãnh)</span></div>
             <div class="flex flex-wrap gap-1.5 text-[11px]">
@@ -2922,9 +2991,12 @@
               <button data-evt-click="exportCtrCatalogXlsx" data-args='["issuers"]' class="btn-secondary px-2 py-1 rounded font-semibold whitespace-nowrap">📤 Xuất file</button>
             </div>
           </div>
+          <div class="ctrCatalogAddBox flex gap-2 mb-3">
+            <input id="ctrCatalogNewIssuer" type="text" placeholder="Thêm Đơn vị phát hành mới..." class="flex-1 border p-1.5 rounded text-xs">
+            <button data-evt-click="addCtrCatalogItem" data-args='["issuers"]' class="btn-primary px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap">+ Thêm</button>
+          </div>
           <div id="ctrIssuerList"></div>
         </div>
-      </div>
     </div>
 
     <!-- Sub-tab: "Đơn vị liên quan" — quản lý AI xem được gì qua cơ chế
@@ -2936,13 +3008,17 @@
          bớt 1 danh sách Phòng được gán XEM RIÊNG (perms.contractRelatedUnit
          ExtraDepts), cộng dồn với cách tính cũ theo Phòng ban thật. -->
     <div id="contractSubRelatedUnits" class="hidden space-y-4">
-      <div class="bg-white border rounded-xl p-3">
+      <div class="subtab-bar subtab-bar-nested" data-subtab-bar="relUnits">
+        <button type="button" data-subtab="user" data-evt-click="switchSubTab" data-args='["relUnits","user"]' class="nav-tab">🔍 Theo người dùng</button>
+        <button type="button" data-subtab="unit" data-evt-click="switchSubTab" data-args='["relUnits","unit"]' class="nav-tab">📂 Theo đơn vị</button>
+      </div>
+      <div data-subtab-panel="relUnits:user" class="bg-white border rounded-xl p-3">
         <div class="font-bold text-sm text-gray-700 mb-2">🔍 Tra cứu theo người dùng</div>
         <input id="relUnitUserSearch" type="text" data-evt-input="onRelUnitUserSearchInput" data-args='[]' placeholder="Gõ tên hoặc username..." class="w-full border p-2 rounded text-sm">
         <div id="relUnitUserSuggestions" class="mt-1"></div>
         <div id="relUnitUserPanel" class="mt-3"></div>
       </div>
-      <div class="bg-white border rounded-xl p-3">
+      <div data-subtab-panel="relUnits:unit" class="bg-white border rounded-xl p-3">
         <div class="font-bold text-sm text-gray-700 mb-2">📂 Toàn bộ "Đơn vị liên quan" đang được dùng</div>
         <div id="relUnitGroupList"></div>
       </div>
@@ -3269,7 +3345,7 @@
   <!-- MODULE: Quản lý Ngân sách (budget2) — độc lập với module Bản quyền, quy
        trình Đề xuất -> Phê duyệt -> Sử dụng, đặt ngang hàng Hệ thống/CNTT. -->
   <div id="budget2Section" class="hidden space-y-4">
-    <div class="flex gap-1 border-b border-gray-200 flex-wrap">
+    <div class="subtab-bar">
       <button id="btnBudget2SubPropose" data-evt-click="switchBudget2SubTab" data-args='["propose"]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">📝 Ngân sách đề xuất</button>
       <button id="btnBudget2SubApproved" data-evt-click="switchBudget2SubTab" data-args='["approved"]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">✅ Ngân sách phê duyệt</button>
       <button id="btnBudget2SubUsed" data-evt-click="switchBudget2SubTab" data-args='["used"]' class="nav-tab text-xs px-3 py-2 font-semibold whitespace-nowrap">📦 Ngân sách sử dụng</button>
@@ -3340,7 +3416,13 @@
            onBudget2StageSelectChange() trong app.js. Thay thế hẳn 4 tab cũ
            (Tổng hợp/Đề xuất/Phê duyệt/Sử dụng) — nay chỉ còn 1 bộ báo cáo duy
            nhất, tự đổi theo đúng Năm + Loại đang chọn ở đây. -->
-      <div class="flex flex-wrap justify-between items-center gap-3 bg-gray-50 border rounded-lg p-2.5">
+      <div class="subtab-bar subtab-bar-nested" data-subtab-bar="budgetReports">
+        <button type="button" data-subtab="quick" data-evt-click="switchSubTab" data-args='["budgetReports","quick"]' class="nav-tab">📊 Bốn lát cắt nhanh</button>
+        <button type="button" data-subtab="multi" data-evt-click="switchSubTab" data-args='["budgetReports","multi"]' class="nav-tab">🧭 Báo cáo đa chiều</button>
+        <button type="button" data-subtab="detail" data-evt-click="switchSubTab" data-args='["budgetReports","detail"]' class="nav-tab">📑 Chi tiết theo loại</button>
+        <button type="button" data-subtab="lookup" data-evt-click="switchSubTab" data-args='["budgetReports","lookup"]' class="nav-tab">🔎 Tra cứu chi tiết</button>
+      </div>
+      <div data-subtab-panel="budgetReports:quick budgetReports:multi budgetReports:detail" class="flex flex-wrap justify-between items-center gap-3 bg-gray-50 border rounded-lg p-2.5">
         <div class="flex flex-wrap items-center gap-4">
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-xs font-semibold text-gray-600">📅 Năm ngân sách:</span>
@@ -3376,19 +3458,24 @@
            Loại báo cáo) vì tự thân đã so sánh cả 3 chỉ tiêu Đề xuất/Phê
            duyệt/Sử dụng cùng lúc — xem renderBudget2QuickReports()/
            renderBudget2CompanyTypeAndMonthReports() trong app.js. -->
-      <div>
+      <div data-subtab-panel="budgetReports:quick">
         <h3 class="text-sm font-bold text-gray-700 mb-2">Bốn lát cắt nhanh</h3>
         <div id="budget2QuickReports" class="space-y-3"></div>
       </div>
-      <div class="pt-3 border-t">
+      <div data-subtab-panel="budgetReports:multi">
         <h3 class="text-sm font-bold text-gray-700 mb-2">Báo cáo đa chiều (Loại công ty / Tháng / OPEX-CAPEX)</h3>
+        <div class="subtab-bar subtab-bar-nested mb-3" data-subtab-bar="budgetMulti">
+          <button type="button" data-subtab="company" data-evt-click="switchSubTab" data-args='["budgetMulti","company"]' class="nav-tab">Theo loại công ty</button>
+          <button type="button" data-subtab="month" data-evt-click="switchSubTab" data-args='["budgetMulti","month"]' class="nav-tab">Theo tháng</button>
+          <button type="button" data-subtab="cross" data-evt-click="switchSubTab" data-args='["budgetMulti","cross"]' class="nav-tab">Theo tháng × Loại công ty</button>
+        </div>
         <div id="budget2CompanyTypeMonthReports" class="space-y-4"></div>
       </div>
 
       <!-- Chi tiết theo đúng Năm + Loại báo cáo đang chọn ở bộ lọc phía trên
            (thay thế hẳn 3 tab Đề xuất/Phê duyệt/Sử dụng cũ) — xem
            renderBudget2FlexStageReport() trong app.js. -->
-      <div class="pt-3 border-t space-y-3">
+      <div data-subtab-panel="budgetReports:detail" class="space-y-3">
         <div class="flex justify-between items-center">
           <h3 class="text-sm font-bold text-gray-700">Chi tiết theo Loại báo cáo đã chọn</h3>
           <button data-evt-click="exportBudget2FlexReportXlsx" data-args='[]' class="btn-secondary px-2.5 py-1.5 rounded font-semibold transition text-xs whitespace-nowrap">📤 Xuất Excel tổng hợp</button>
@@ -3396,19 +3483,19 @@
         <div id="budget2FlexStageReportBody"></div>
       </div>
 
-      <div class="flex flex-wrap justify-between items-center gap-2 pt-2 border-t">
+      <div data-subtab-panel="budgetReports:lookup" class="flex flex-wrap justify-between items-center gap-2">
         <h3 class="text-sm font-bold text-gray-700">Tra cứu chi tiết</h3>
         <button data-evt-click="exportBudget2ReportXlsx" data-args='[]' class="btn-secondary px-2.5 py-1.5 rounded font-semibold transition text-xs">📤 Xuất Excel (đúng loại báo cáo + bộ lọc đang chọn)</button>
       </div>
-      <div class="flex gap-1 border-b">
-        <button id="btnBudget2ReportModeSingle" data-evt-click="onBudget2ReportModeChange" data-args='["single"]' class="px-3 py-1.5 text-xs font-bold border-b-2 border-teal-600 text-teal-700">📅 Theo kỳ (Tháng/Năm)</button>
-        <button id="btnBudget2ReportModeCompare" data-evt-click="onBudget2ReportModeChange" data-args='["compare"]' class="px-3 py-1.5 text-xs font-bold border-b-2 border-transparent text-gray-500">📈 So sánh nhiều kỳ</button>
+      <div class="subtab-bar subtab-bar-nested" data-subtab-panel="budgetReports:lookup">
+        <button id="btnBudget2ReportModeSingle" data-evt-click="onBudget2ReportModeChange" data-args='["single"]' class="nav-tab active">📅 Theo kỳ (Tháng/Năm)</button>
+        <button id="btnBudget2ReportModeCompare" data-evt-click="onBudget2ReportModeChange" data-args='["compare"]' class="nav-tab">📈 So sánh nhiều kỳ</button>
       </div>
 
       <!-- Chế độ: Theo kỳ (Tháng/Năm) — bao gồm Tổng ngân sách theo kỳ, Chi
            tiêu theo kỳ, Chênh lệch chi tiêu vs phê duyệt (chọn đúng 1 kỳ, có
            thể gộp theo Năm bằng cách để trống Tháng). -->
-      <div id="budget2ReportModeSingle" class="grid grid-cols-1 md:grid-cols-4 gap-2 bg-gray-50 p-3 rounded border max-w-4xl">
+      <div data-subtab-panel="budgetReports:lookup" id="budget2ReportModeSingle" class="grid grid-cols-1 md:grid-cols-4 gap-2 bg-gray-50 p-3 rounded border max-w-4xl">
         <div>
           <label class="block text-xs font-semibold text-gray-600 mb-1">Nhóm theo</label>
           <select id="budget2ReportDimension" data-evt-change="onBudget2ReportFilterChange" data-args='[]' class="w-full border p-1.5 rounded bg-white text-sm">
@@ -3457,7 +3544,7 @@
       <!-- Chế độ: So sánh nhiều kỳ — Tổng/Phê duyệt/Chi tiêu so sánh giữa các
            kỳ Tháng-Năm theo Công ty hoặc Phòng/Ban/Khối, dựng pivot từng kỳ
            Tháng/Năm theo cột. -->
-      <div id="budget2ReportModeCompare" class="hidden grid grid-cols-1 md:grid-cols-3 gap-2 bg-gray-50 p-3 rounded border max-w-3xl">
+      <div data-subtab-panel="budgetReports:lookup" id="budget2ReportModeCompare" class="hidden grid grid-cols-1 md:grid-cols-3 gap-2 bg-gray-50 p-3 rounded border max-w-3xl">
         <div>
           <label class="block text-xs font-semibold text-gray-600 mb-1">Nhóm theo</label>
           <select id="budget2ReportCompareDimension" data-evt-change="onBudget2ReportFilterChange" data-args='[]' class="w-full border p-1.5 rounded bg-white text-sm">
@@ -3486,7 +3573,7 @@
         </div>
       </div>
 
-      <div id="budget2ReportTableContainer"></div>
+      <div data-subtab-panel="budgetReports:lookup" id="budget2ReportTableContainer"></div>
     </div>
   </div>
 
@@ -4986,9 +5073,15 @@
           <label class="block text-xs font-semibold text-gray-600 mb-1">Tên nhóm quyền</label>
           <input id="gName" type="text" class="w-full border p-2 rounded text-sm" placeholder="VD: Quản lý CNTT khu vực Miền Bắc" required>
         </div>
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
-          <div class="bg-white p-3 rounded border space-y-2">
+        <div class="subtab-bar subtab-bar-nested" data-subtab-bar="groupPerms">
+          <button type="button" data-subtab="admin" data-subtab-count data-evt-click="switchSubTab" data-args='["groupPerms","admin"]' class="nav-tab">1. Quyền quản trị</button>
+          <button type="button" data-subtab="docs" data-subtab-count data-evt-click="switchSubTab" data-args='["groupPerms","docs"]' class="nav-tab">2–5. Quyền tài liệu</button>
+          <button type="button" data-subtab="contract" data-subtab-count data-evt-click="switchSubTab" data-args='["groupPerms","contract"]' class="nav-tab">6. Hợp đồng &amp; Bảo lãnh</button>
+        </div>
+        <div class="text-xs">
+          <div data-subtab-panel="groupPerms:admin" class="bg-white p-3 rounded border space-y-2">
             <h4 class="font-bold text-purple-800 border-b pb-1 text-xs">1. Quyền Admin</h4>
+            <div class="perm-columns">
             <label class="flex items-center gap-2 text-purple-700 font-semibold cursor-pointer">
               <input type="checkbox" id="gAdmin"> Admin (Toàn quyền hệ thống)
             </label>
@@ -5022,8 +5115,11 @@
             <label class="flex items-center gap-2 text-rose-700 font-semibold cursor-pointer border-t pt-2">
               <input type="checkbox" id="gBudgetSelfApprove"> Quyền tự phê duyệt ngân sách do chính mình tạo
             </label>
+            </div>
           </div>
-          <div class="bg-white p-3 rounded border space-y-2">
+
+          <div data-subtab-panel="groupPerms:docs" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+<div class="bg-white p-3 rounded border space-y-2">
             <div class="flex justify-between items-center border-b pb-1">
               <h4 class="font-bold text-blue-800 text-xs">2. Upload / Trình Ký</h4>
               <label class="flex items-center gap-1 font-bold text-blue-700 cursor-pointer text-[11px]">
@@ -5066,8 +5162,11 @@
             </div>
             <div id="gDownloadDeptContainer" class="space-y-1 pl-1 max-h-36 overflow-y-auto"></div>
           </div>
-          <div class="bg-white p-3 rounded border space-y-2">
+          </div>
+
+          <div data-subtab-panel="groupPerms:contract" class="bg-white p-3 rounded border space-y-2">
             <h4 class="font-bold text-orange-800 border-b pb-1 text-xs">6. Hợp đồng &amp; Bảo lãnh</h4>
+            <div class="perm-columns">
             <label class="flex items-center gap-2 text-orange-700 font-semibold cursor-pointer">
               <input type="checkbox" id="gContractManager"> Người quản lý Hợp đồng (toàn quyền module)
             </label>
@@ -5101,6 +5200,8 @@
             <label class="flex items-center gap-2 text-cyan-700 font-semibold cursor-pointer border-t pt-2">
               <input type="checkbox" id="gContractRelatedUnitManager"> Quản lý Đơn vị liên quan
             </label>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
             <div class="border-t pt-2 space-y-1.5">
               <div class="flex justify-between items-center">
                 <span class="font-semibold text-orange-700">Phạm vi Công ty được tạo</span>
@@ -5118,6 +5219,7 @@
                 </label>
               </div>
               <div id="gContractDeptContainer" class="space-y-1 pl-1 max-h-28 overflow-y-auto"></div>
+            </div>
             </div>
           </div>
         </div>

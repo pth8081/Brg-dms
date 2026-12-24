@@ -1360,6 +1360,47 @@
     window.addEventListener('keydown', e => { if (e.key === 'Escape') closeSidebarDrawer(); });
     window.addEventListener('resize', () => { if (window.innerWidth >= 768) closeSidebarDrawer(); });
 
+    // --- SUB TAB DÙNG CHUNG ---
+    // Gom các khối vốn xếp chồng dọc trong 1 màn hình thành tab ngang. Khai báo
+    // hoàn toàn ở HTML: thanh tab [data-subtab-bar="nhóm"] chứa các nút
+    // [data-subtab="tên"], khối nội dung mang data-subtab-panel="nhóm:tên" (1
+    // khối thuộc nhiều tab thì liệt kê cách nhau bằng dấu cách).
+    // Ẩn bằng class RIÊNG 'subtab-off' (không dùng 'hidden') vì nhiều khối đã
+    // có logic ẩn/hiện theo quyền qua 'hidden' — 2 cơ chế không được ghi đè nhau.
+    function switchSubTab(group, name) {
+      document.querySelectorAll(`[data-subtab-bar="${group}"] [data-subtab]`).forEach(btn => {
+        const on = btn.dataset.subtab === name;
+        btn.classList.toggle('active', on);
+        btn.setAttribute('aria-pressed', String(on));
+      });
+      document.querySelectorAll(`[data-subtab-panel*="${group}:"]`).forEach(panel => {
+        panel.classList.toggle('subtab-off', !panel.dataset.subtabPanel.split(' ').includes(`${group}:${name}`));
+      });
+    }
+    function activeSubTab(group) {
+      const btn = document.querySelector(`[data-subtab-bar="${group}"] [data-subtab].active`);
+      return btn ? btn.dataset.subtab : null;
+    }
+    // Số trên nhãn tab (VD số yêu cầu chờ duyệt) — nội dung nằm sau tab đang
+    // ẩn nên phải báo ra ngoài nhãn, nếu không người duyệt dễ bỏ sót.
+    function setSubTabBadge(id, count) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = count;
+      el.classList.toggle('hidden', !count);
+    }
+    // Tab có data-subtab-count: hiện số ô đang tick bên trong — để thấy ngay
+    // quyền đang bật ở các tab không mở.
+    function refreshSubTabCounts() {
+      document.querySelectorAll('[data-subtab-count]').forEach(btn => {
+        const key = `${btn.closest('[data-subtab-bar]').dataset.subtabBar}:${btn.dataset.subtab}`;
+        const count = document.querySelectorAll(`[data-subtab-panel~="${key}"] input[type="checkbox"]:checked`).length;
+        btn.dataset.count = count || '';
+      });
+    }
+    document.querySelectorAll('[data-subtab-bar]').forEach(bar => switchSubTab(bar.dataset.subtabBar, bar.querySelector('[data-subtab]').dataset.subtab));
+    document.addEventListener('change', e => { if (e.target.closest('[data-subtab-panel^="userPerms:"], [data-subtab-panel^="groupPerms:"]')) refreshSubTabCounts(); });
+
     function switchTab(tabName) {
       closeSidebarDrawer();
       if (!currentUser) return logout();
@@ -1567,11 +1608,7 @@
 
       Object.keys(subs).forEach(key => {
         document.getElementById(subs[key]).classList.toggle('hidden', key !== subName);
-        const btn = document.getElementById(btns[key]);
-        btn.classList.toggle('bg-purple-600', key === subName);
-        btn.classList.toggle('text-white', key === subName);
-        btn.classList.toggle('bg-gray-200', key !== subName);
-        btn.classList.toggle('text-gray-700', key !== subName);
+        document.getElementById(btns[key]).classList.toggle('active', key === subName);
       });
 
       if (subName === 'users') { renderDeptCheckboxes(); populatePermissionGroupSelect(); renderPermissionGroupList(); renderUsers(); renderPendingUsers(); loadEmailConfigToForm(); loadLdapConfigToForm(); loadUploadConfigToForm('doc'); loadUploadConfigToForm('contract'); ensureUserScopePickerReady().then(() => renderContractScopeCheckboxes()); }
@@ -1630,7 +1667,10 @@
         selDept.innerHTML = '<option value="">-- Chọn Phòng Ban Trình --</option>' + allowedDepts.map(d => `<option value="${escapeHtml(d.name)}">${escapeHtml(d.name)}</option>`).join('');
       } else {
         document.getElementById('uploadBox').classList.add('hidden');
+        switchSubTab('docs', 'list');
       }
+      // Không có quyền tải lên thì chỉ còn 1 tab "Danh sách" — ẩn luôn thanh tab.
+      document.getElementById('docSubTabBar').classList.toggle('hidden', allowedDepts.length === 0);
     }
 
     // --- QUẢN LÝ TÀI LIỆU ---
@@ -1842,6 +1882,7 @@
         document.getElementById('docMode').value = 'new';
         onDocModeChange();
         renderDocs();
+        switchSubTab('docs', 'list');
       } catch (err) {
         showToast('Lỗi khi tải lên: ' + err.message, 'danger');
       } finally {
@@ -2301,6 +2342,7 @@
       if (activeCard) activeCard.classList.add('active-card');
       currentPage = 1;
       renderDocs();
+      switchSubTab('docs', 'list');
     }
 
     function onFilterChange() {
@@ -2695,17 +2737,17 @@
 
         return `
           <div class="bg-white p-3 rounded border space-y-2">
-            <div class="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b pb-2">
+            <div class="flex flex-wrap justify-between items-center gap-2 border-b pb-2">
               <h4 class="font-bold text-emerald-900 text-sm">🏬 Phòng Ban: ${escapeHtml(dept)}</h4>
-              <div class="flex items-center gap-2">
-                <label class="text-xs font-semibold text-gray-600">Mẫu Quy Trình:</label>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="text-xs font-semibold text-gray-600 whitespace-nowrap">Mẫu Quy Trình:</label>
                 <select id="wfSelect_${escapeHtml(dept)}" ${dchg('onDeptWfSelectChange', `${escapeJsAttr(dept)}`)} class="border p-1 rounded text-xs bg-white font-bold">
                   ${wfOptions}
                 </select>
-                <button ${dc('saveDeptWorkflow', `${escapeJsAttr(dept)}`)} class="btn-primary text-xs px-3 py-1 rounded font-bold">Lưu Gán Quy Trình</button>
+                <button ${dc('saveDeptWorkflow', `${escapeJsAttr(dept)}`)} class="btn-primary text-xs px-3 py-1 rounded font-bold whitespace-nowrap">Lưu Gán Quy Trình</button>
               </div>
             </div>
-            <div id="approverSteps_${escapeHtml(dept)}" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2 pt-1">
+            <div id="approverSteps_${escapeHtml(dept)}" class="grid grid-cols-1 md:grid-cols-2 gap-2 pt-1">
               ${renderApproverStepInputs(dept, selectedWf, config.approvers)}
             </div>
           </div>
@@ -3314,6 +3356,8 @@
       document.querySelectorAll('.gContractDept').forEach(cb => cb.checked = p.contractDepts ? p.contractDepts.includes(cb.value) : false);
       toggleScopeGroup('gContractDeptAll', 'gContractDept');
 
+      switchSubTab('groupPerms', 'admin');
+      refreshSubTabCounts();
       openLicenseModal('permissionGroupModal');
     }
 
@@ -3394,7 +3438,7 @@
     // Khi chọn/bỏ chọn Nhóm quyền trong form User: ẩn hẳn bộ ô quyền riêng
     // (nhóm là nguồn duy nhất khi đã gán) và hiện tóm tắt quyền của nhóm đó.
     // Nhắc ngay khi bật 1 trong 3 quyền "...theo phòng" mà chưa chọn Phạm vi
-    // Ngân sách (mục 7) — chặn thật sự vẫn nằm ở saveUser(), đây chỉ là gợi ý
+    // Ngân sách (mục 8) — chặn thật sự vẫn nằm ở saveUser(), đây chỉ là gợi ý
     // sớm cho người dùng, không có checkbox nào bị bỏ tick.
     function onBudgetDeptPermChange() {
       const anyChecked = document.getElementById('pBudgetDeptTransfer').checked
@@ -3403,13 +3447,17 @@
         || document.getElementById('pBudgetSubmitProposal').checked
         || document.getElementById('pBudgetSubmitApproved').checked;
       if (anyChecked && !getScopePayload('userBudget').scopeId) {
-        showToast('Nhớ chọn Phạm vi Ngân sách (mục 7) cho quyền "...theo phòng"/"Gửi phê duyệt..." vừa bật!', 'warning');
+        showToast('Nhớ chọn Phạm vi Ngân sách (mục 8) cho quyền "...theo phòng"/"Gửi phê duyệt..." vừa bật!', 'warning');
       }
     }
 
     function onUserGroupChange() {
       const groupId = Number(document.getElementById('uPermissionGroupId').value) || null;
       document.getElementById('userIndividualPermsWrap').classList.toggle('hidden', !!groupId);
+      // Đã gán nhóm thì chỉ còn mục Phạm vi là chỉnh được — ẩn luôn 3 tab quyền riêng.
+      document.querySelectorAll('[data-subtab-bar="userPerms"] [data-subtab]').forEach(btn => btn.classList.toggle('hidden', !!groupId && btn.dataset.subtab !== 'scope'));
+      if (groupId) switchSubTab('userPerms', 'scope');
+      else if (activeSubTab('userPerms') === 'scope') switchSubTab('userPerms', 'admin');
       const summaryBox = document.getElementById('uGroupPermsSummary');
       if (groupId) {
         const g = DB.permissionGroups.find(g => g.id === groupId);
@@ -3551,9 +3599,11 @@
       if (pass && pass.length < 6) return showToast('Mật khẩu phải có ít nhất 6 ký tự!', 'warning');
 
       const userScope = getScopePayload('user');
-      if (userScope.scopeType && !userScope.scopeId) return showToast('Vui lòng chọn công ty/đơn vị cho phạm vi tự phục vụ!', 'warning');
+      // Ô còn thiếu có thể đang nằm ở tab khác — mở đúng tab trước khi báo.
+      const warnScope = msg => { switchSubTab('userPerms', 'scope'); showToast(msg, 'warning'); };
+      if (userScope.scopeType && !userScope.scopeId) return warnScope('Vui lòng chọn công ty/đơn vị cho phạm vi tự phục vụ!');
       const userBudgetScope = getScopePayload('userBudget');
-      if (userBudgetScope.scopeType && !userBudgetScope.scopeId) return showToast('Vui lòng chọn công ty/đơn vị cho phạm vi Ngân sách!', 'warning');
+      if (userBudgetScope.scopeType && !userBudgetScope.scopeId) return warnScope('Vui lòng chọn công ty/đơn vị cho phạm vi Ngân sách!');
 
       // 5 quyền "...theo phòng"/"Gửi phê duyệt..." chỉ có ý nghĩa khi gán đúng
       // Phạm vi Ngân sách (không gán nhóm quyền — nhóm không mang được phạm
@@ -3566,7 +3616,7 @@
           || document.getElementById('pBudgetSubmitProposal').checked
           || document.getElementById('pBudgetSubmitApproved').checked;
         if (hasDeptPerm && !userBudgetScope.scopeId) {
-          return showToast('Vui lòng chọn Phạm vi Ngân sách (mục 7) khi bật 1 trong các quyền "...theo phòng"/"Gửi phê duyệt..."!', 'warning');
+          return warnScope('Vui lòng chọn Phạm vi Ngân sách (mục 8) khi bật 1 trong các quyền "...theo phòng"/"Gửi phê duyệt..."!');
         }
       }
 
@@ -3648,6 +3698,7 @@
         resetUserForm();
         renderUsers();
         renderPermissionGroupList();
+        switchSubTab('adminUsers', 'list');
       } else {
         // Tạo mới: chỉ thêm vào danh sách chờ, chưa gửi lên server — cho phép
         // thêm nhiều user liên tiếp rồi bấm "Lưu Tất Cả" một lần.
@@ -3698,6 +3749,7 @@
       renderPendingUsers();
       renderUsers();
       renderPermissionGroupList();
+      switchSubTab('adminUsers', 'list');
     }
 
     function editUser(id) {
@@ -3799,8 +3851,10 @@
           document.getElementById('userBudgetScopeOrgUnitId').value = p.budgetScopeId || '';
         }
       }
-      // Cuộn lên khung Sửa user (phản hồi người dùng: bấm "Sửa" ở cuối danh
-      // sách dài không thấy gì đổi vì form nằm tít trên đầu).
+      refreshSubTabCounts();
+      // Mở tab chứa form Sửa rồi cuộn tới (phản hồi người dùng: bấm "Sửa" ở
+      // cuối danh sách dài không thấy gì đổi vì form nằm tít trên đầu).
+      switchSubTab('adminUsers', 'form');
       document.getElementById('uUsername').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
@@ -3900,14 +3954,10 @@
       document.getElementById('pBudgetSubmitApproved').checked = false;
       document.getElementById('btnSaveUser').innerText = '+ Thêm Vào Danh Sách';
 
-      ['pUploadAll', 'pViewDraftAll', 'pViewApprovedAll', 'pDownloadAll'].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) { el.checked = false; }
-      });
-
-      ['pUploadDept', 'pViewDraftDept', 'pViewApprovedDept', 'pDownloadDept'].forEach(cls => {
-        document.querySelectorAll(`.${cls}`).forEach(cb => { cb.checked = false; cb.disabled = false; });
-      });
+      // (FIX) Bỏ tick TOÀN BỘ ô quyền riêng — trước đây liệt kê tay từng ô nên
+      // sót quyền Hợp đồng & Bảo lãnh và "Xem Phát hành": sửa 1 user có các
+      // quyền này rồi thêm user mới thì user mới bị cấp nhầm theo.
+      document.querySelectorAll('#userIndividualPermsWrap input[type="checkbox"]').forEach(cb => { cb.checked = false; cb.disabled = false; });
 
       // (FIX) Trước đây chỉ reset select "Phạm vi tự phục vụ" khi
       // licenseDB.loaded === true (populateScopePicker vừa reset về "-- Không
@@ -3930,6 +3980,15 @@
       document.getElementById('userBudgetScopeType').value = '';
       onScopeTypeChange('userBudget');
       if (licenseDB.loaded) populateScopePicker('userBudget');
+      refreshSubTabCounts();
+    }
+    function startCreateUser() {
+      resetUserForm();
+      switchSubTab('adminUsers', 'form');
+    }
+    function cancelUserForm() {
+      resetUserForm();
+      switchSubTab('adminUsers', 'list');
     }
 
     function renderUsers() {
@@ -6166,6 +6225,7 @@ function isPerpetualSoftware(softwareId) {
         licenseDB.loaded = false;
         await loadLicenseBootstrapData();
         renderBulkAllocRequestsTable();
+        switchSubTab('licAlloc', 'requests');
       } catch (err) {
         showToast(err.message, 'danger');
       }
@@ -6179,6 +6239,7 @@ function isPerpetualSoftware(softwareId) {
       const tbody = document.getElementById('bulkAllocRequestsTableBody');
       if (!tbody) return;
       const rows = [...(licenseDB.bulkAllocationRequests || [])].sort((a, b) => b.id - a.id);
+      setSubTabBadge('licAllocPendingBadge', rows.filter(r => r.status === 'PENDING').length);
       if (rows.length === 0) {
         tbody.innerHTML = `<tr><td colspan="6" class="text-center text-gray-400 p-3">Chưa có yêu cầu nào.</td></tr>`;
         return;
@@ -7021,6 +7082,7 @@ function isPerpetualSoftware(softwareId) {
       const roundId = document.getElementById('adminRegFilterRound').value;
       const status = document.getElementById('adminRegFilterStatus').value;
       const tbody = document.getElementById('adminRegistrationsTableBody');
+      setSubTabBadge('licRoundsPendingBadge', licenseDB.purchaseRegistrations.filter(r => r.status === 'PENDING').length);
       if (!roundId) {
         tbody.innerHTML = `<tr><td colspan="9" class="text-center text-gray-500 p-6">👆 Chọn 1 Kỳ mua ở trên để xem danh sách đăng ký.</td></tr>`;
         renderPaginationBar('adminRegistrationsPaginationBox', 'adminRegistrations', 0, 'renderAdminRegistrationsTable', { itemLabel: 'đăng ký' });
@@ -8419,11 +8481,7 @@ function isPerpetualSoftware(softwareId) {
       const btns = { budget: 'btnPortalSubBudget', purchase: 'btnPortalSubPurchase' };
       Object.keys(subs).forEach(key => {
         document.getElementById(subs[key]).classList.toggle('hidden', key !== sub);
-        const btn = document.getElementById(btns[key]);
-        btn.classList.toggle('border-teal-600', key === sub);
-        btn.classList.toggle('text-teal-700', key === sub);
-        btn.classList.toggle('border-transparent', key !== sub);
-        btn.classList.toggle('text-gray-500', key !== sub);
+        document.getElementById(btns[key]).classList.toggle('active', key === sub);
       });
       loadLicensePortalBootstrapData().then(() => {
         if (sub === 'budget') renderPortalBudget();
@@ -8708,12 +8766,9 @@ function isPerpetualSoftware(softwareId) {
       document.getElementById('reportsDocPane').classList.toggle('hidden', sub !== 'doc');
       document.getElementById('reportsLicensePane').classList.toggle('hidden', sub !== 'license');
       document.getElementById('reportsBudget2Pane').classList.toggle('hidden', sub !== 'budget2');
-      const btnDoc = document.getElementById('btnReportsSubDoc');
-      const btnLic = document.getElementById('btnReportsSubLicense');
-      const btnBud = document.getElementById('btnReportsSubBudget2');
-      btnDoc.classList.toggle('bg-white', sub === 'doc'); btnDoc.classList.toggle('shadow-sm', sub === 'doc'); btnDoc.classList.toggle('text-gray-900', sub === 'doc'); btnDoc.classList.toggle('text-gray-500', sub !== 'doc');
-      btnLic.classList.toggle('bg-white', sub === 'license'); btnLic.classList.toggle('shadow-sm', sub === 'license'); btnLic.classList.toggle('text-gray-900', sub === 'license'); btnLic.classList.toggle('text-gray-500', sub !== 'license');
-      btnBud.classList.toggle('bg-white', sub === 'budget2'); btnBud.classList.toggle('shadow-sm', sub === 'budget2'); btnBud.classList.toggle('text-gray-900', sub === 'budget2'); btnBud.classList.toggle('text-gray-500', sub !== 'budget2');
+      document.getElementById('btnReportsSubDoc').classList.toggle('active', sub === 'doc');
+      document.getElementById('btnReportsSubLicense').classList.toggle('active', sub === 'license');
+      document.getElementById('btnReportsSubBudget2').classList.toggle('active', sub === 'budget2');
       if (sub === 'doc') loadDocReport();
       else if (sub === 'license') loadLicenseReport();
       else loadBudget2Report();
@@ -10078,8 +10133,8 @@ function isPerpetualSoftware(softwareId) {
     // --- Bộ lọc + nhóm theo Năm + phân trang + chọn nhiều-xóa nhiều, dùng
     // chung cho cả 3 tab Đề xuất/Phê duyệt/Sử dụng (mỗi tab 1 bộ state riêng
     // theo key 'propose'/'approved'/'used'). Ngân sách lập theo năm nên số
-    // dòng dồn lại rất dài nếu không nhóm/phân trang — nhóm theo năm (gấp/mở
-    // được) rồi phân trang RIÊNG trong từng năm, vì số dòng/năm mới là con số
+    // dòng dồn lại rất dài nếu không nhóm/phân trang — nhóm theo năm (mỗi năm 1
+    // tab) rồi phân trang RIÊNG trong từng năm, vì số dòng/năm mới là con số
     // người dùng thực sự cần duyệt qua, không phải tổng số dòng toàn bộ lịch sử.
     // (Số dòng/trang tùy chọn) Trước đây cố định 10 dòng/trang, danh sách dài
     // (VD năm nhiều dòng) phải bấm qua hàng chục trang mới xem hết — nay cho
@@ -10120,11 +10175,28 @@ function isPerpetualSoftware(softwareId) {
       rows.forEach(l => { const y = l.budgetYear || 0; if (!map.has(y)) map.set(y, []); map.get(y).push(l); });
       return [...map.entries()].sort((a, b) => b[0] - a[0]);
     }
-    // Sinh HTML: khối "Năm YYYY" gấp/mở + phân trang riêng — rowsHtmlFn(pageRows, startIdx) trả về chuỗi <tr> của trang hiện tại.
+    // Mỗi Năm là 1 tab ngang, chỉ hiện đúng năm đang chọn — trước đây xếp chồng
+    // mọi năm theo chiều dọc rồi gấp/mở từng khối nên trang kéo rất dài. Năm
+    // đang chọn không còn trong kết quả lọc thì tự về năm mới nhất.
+    const budget2ActiveYear = { propose: null, approved: null, used: null };
+    function budget2PickActiveYear(key, allYearRows) {
+      const group = allYearRows.find(([year]) => year === budget2ActiveYear[key]) || allYearRows[0];
+      budget2ActiveYear[key] = group[0];
+      return group;
+    }
+    function budget2YearTabsHtml(key, allYearRows, unit) {
+      return `<div class="subtab-bar subtab-bar-nested mb-2">${allYearRows.map(([year, rows]) =>
+        `<button type="button" ${dc('onBudget2YearTabClick', key, year)} class="nav-tab ${year === budget2ActiveYear[key] ? 'active' : ''}">📅 Năm ${year || '(chưa gán)'} <span class="font-normal">(${rows.length} ${unit})</span></button>`).join('')}</div>`;
+    }
+    function onBudget2YearTabClick(key, year) {
+      budget2ActiveYear[key] = year;
+      budget2RerenderTable(key);
+    }
+    // Sinh HTML: tab "Năm YYYY" + phân trang riêng — rowsHtmlFn(pageRows, startIdx) trả về chuỗi <tr> của trang hiện tại.
     function budget2RenderYearGroups(key, allYearRows, colCount, rowsHtmlFn, theadHtml, footerHtmlFn) {
       if (!allYearRows.length) return `<div class="text-xs text-gray-400 italic p-4 border rounded">Không có dòng nào khớp bộ lọc.</div>`;
       const pageSize = budget2PageSizeState[key] || 10;
-      return allYearRows.map(([year, rows]) => {
+      return [budget2PickActiveYear(key, allYearRows)].map(([year, rows]) => {
         const pageState = budget2PageState[key];
         const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
         if (!pageState[year] || pageState[year] > totalPages) pageState[year] = 1;
@@ -10135,12 +10207,8 @@ function isPerpetualSoftware(softwareId) {
         for (let p = 1; p <= totalPages; p++) {
           pagBtns += `<button ${dc('onBudget2PageChange', key, year, p)} class="text-[11px] font-bold px-2.5 py-1 rounded border ${p === page ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white text-gray-700'}">${p}</button>`;
         }
-        return `<div class="border rounded mb-3 overflow-hidden">
-          <div ${dc('onBudget2YearToggle', key, year)} class="flex justify-between items-center bg-gray-800 text-white px-4 py-2 cursor-pointer select-none">
-            <span class="font-bold text-sm">▾ Năm ${year || '(chưa gán)'}</span>
-            <span class="text-[11px] text-gray-300">${rows.length} dòng</span>
-          </div>
-          <div data-budget2-year-body="${key}:${year}">
+        return `${budget2YearTabsHtml(key, allYearRows, 'dòng')}<div class="border rounded mb-3 overflow-hidden">
+          <div>
             <div class="overflow-x-auto">
               <table class="w-full text-xs border-collapse">
                 ${theadHtml}
@@ -10156,10 +10224,6 @@ function isPerpetualSoftware(softwareId) {
     function onBudget2PageChange(key, year, page) {
       budget2PageState[key][year] = page;
       budget2RerenderTable(key);
-    }
-    function onBudget2YearToggle(key, year) {
-      const groups = document.querySelectorAll(`[data-budget2-year-body="${key}:${year}"]`);
-      groups.forEach(g => g.classList.toggle('hidden'));
     }
     // Gõ tìm theo nội dung re-render lại toàn bộ khối (kể cả chính ô input đó)
     // mỗi phím gõ — innerHTML thay mới sẽ làm ô input mất focus giữa chừng nếu
@@ -11186,12 +11250,12 @@ function isPerpetualSoftware(softwareId) {
     }
     // Biến thể của budget2RenderYearGroups cho nội dung KHÔNG phải bảng phẳng
     // (Sử dụng: mỗi mục cha là 1 thẻ card có bảng con riêng bên trong) — vẫn
-    // gấp/mở + phân trang theo năm y hệt, chỉ khác phần thân là contentHtmlFn
+    // chia tab + phân trang theo năm y hệt, chỉ khác phần thân là contentHtmlFn
     // trả thẳng HTML card thay vì <tr>.
     function budget2RenderYearGroupsFreeform(key, allYearRows, contentHtmlFn) {
       if (!allYearRows.length) return `<div class="text-xs text-gray-400 italic p-4 border rounded">Không có mục nào khớp bộ lọc.</div>`;
       const pageSize = budget2PageSizeState[key] || 10;
-      return allYearRows.map(([year, rows]) => {
+      return [budget2PickActiveYear(key, allYearRows)].map(([year, rows]) => {
         const pageState = budget2PageState[key];
         const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
         if (!pageState[year] || pageState[year] > totalPages) pageState[year] = 1;
@@ -11202,12 +11266,8 @@ function isPerpetualSoftware(softwareId) {
         for (let p = 1; p <= totalPages; p++) {
           pagBtns += `<button ${dc('onBudget2PageChange', key, year, p)} class="text-[11px] font-bold px-2.5 py-1 rounded border ${p === page ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white text-gray-700'}">${p}</button>`;
         }
-        return `<div class="mb-3">
-          <div ${dc('onBudget2YearToggle', key, year)} class="flex justify-between items-center bg-gray-800 text-white px-4 py-2 rounded-t cursor-pointer select-none">
-            <span class="font-bold text-sm">▾ Năm ${year || '(chưa gán)'}</span>
-            <span class="text-[11px] text-gray-300">${rows.length} mục</span>
-          </div>
-          <div data-budget2-year-body="${key}:${year}" class="border border-t-0 rounded-b p-2">
+        return `${budget2YearTabsHtml(key, allYearRows, 'mục')}<div class="mb-3">
+          <div class="border rounded p-2">
             ${contentHtmlFn(pageRows)}
             ${totalPages > 1 ? `<div class="flex justify-center gap-1 py-2">${pagBtns}</div>` : ''}
           </div>
@@ -11588,7 +11648,7 @@ function isPerpetualSoftware(softwareId) {
         + (compareYears.length ? `<span>${dot(compareColor)}Năm so sánh</span>` : '')
         + `<span>${dot('#c7ccd4')}Năm khác</span>`;
 
-      const bcdRow = `<div class="grid grid-cols-1 lg:grid-cols-2 gap-3">`
+      const bcdRow = `<div class="grid grid-cols-1 lg:grid-cols-3 gap-3">`
         + (usedByYear.length
           ? card('b. Ngân sách sử dụng theo năm', `${yearsLabel} so với các năm khác · đơn vị tiền tệ hệ thống`,
               budget2QuickBarChart(usedByYear, '#0d9488', '#99f6e4', primaryYear, compareYears),
@@ -11607,9 +11667,8 @@ function isPerpetualSoftware(softwareId) {
         + `</div>`;
 
       box.innerHTML =
-        `<div class="grid grid-cols-1 lg:grid-cols-2 gap-3">${aCards.join('')}</div>`
-        + bcdRow
-        + `<div class="grid grid-cols-1 lg:grid-cols-2 gap-3">${eCards.join('')}</div>`;
+        `<div class="grid grid-cols-1 lg:grid-cols-2 gap-3">${years.map((y, i) => aCards[i] + eCards[i]).join('')}</div>`
+        + bcdRow;
 
       if (!usedByYear.length && !approvedByYear.length && !proposedByYear.length && aCards.every(c => c.includes('Chưa có dữ liệu')) && eCards.every(c => c.includes('Chưa có dữ liệu'))) {
         box.innerHTML = '<div class="text-xs text-gray-400 italic p-3 border rounded">Chưa có đủ dữ liệu để hiển thị báo cáo nhanh.</div>';
@@ -11786,7 +11845,7 @@ function isPerpetualSoftware(softwareId) {
 
       return `<div class="border-2 border-teal-100 rounded-xl p-3 space-y-3">
         <h3 class="text-sm font-bold text-teal-800">Năm ${year}</h3>
-        <div>
+        <div data-subtab-panel="budgetMulti:company">
           <h4 class="text-xs font-semibold text-gray-600 mb-2">Theo Loại công ty</h4>
           <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
             ${card('Tổng ngân sách theo Loại công ty', 'Đề xuất vs Phê duyệt', hasCompanyTypeTotal ? budget2QuickGroupedChart(companyTypeTotalData.map(d => ({ label: d.label, approved: d.approved, used: d.proposed }))) : '', `<span>${dot('#0284c7')}Ngân sách phê duyệt</span><span>${dot('#0d9488')}Ngân sách đề xuất</span>`)}
@@ -11794,14 +11853,14 @@ function isPerpetualSoftware(softwareId) {
             ${card('Ngân sách Đề xuất theo Loại công ty', 'Tách OPEX/CAPEX — chiều cao cột = Tổng', companyTypeProposedOC.some(d => d.opex || d.capex) ? budget2StackedOpexCapexChart(companyTypeProposedOC) : '', budget2OpexCapexLegend())}
           </div>
         </div>
-        <div>
+        <div data-subtab-panel="budgetMulti:month">
           <h4 class="text-xs font-semibold text-gray-600 mb-2">Theo Tháng</h4>
           <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
             ${card('Ngân sách Đề xuất theo Tháng', 'Tách OPEX/CAPEX — chiều cao cột = Tổng', monthProposedOC.some(d => d.opex || d.capex) ? budget2StackedOpexCapexChart(monthProposedOC) : '', budget2OpexCapexLegend())}
             ${card('Ngân sách Phê duyệt theo Tháng', 'Tách OPEX/CAPEX — chiều cao cột = Tổng', monthApprovedOC.some(d => d.opex || d.capex) ? budget2StackedOpexCapexChart(monthApprovedOC) : '', budget2OpexCapexLegend())}
           </div>
         </div>
-        <div>
+        <div data-subtab-panel="budgetMulti:cross">
           <h4 class="text-xs font-semibold text-gray-600 mb-2">Theo Tháng × Loại công ty</h4>
           <div class="text-[11px] text-gray-500 mb-2">${budget2OpexCapexLegend()}</div>
           <div class="space-y-3">
@@ -11815,6 +11874,8 @@ function isPerpetualSoftware(softwareId) {
       const box = document.getElementById('budget2CompanyTypeMonthReports');
       if (!box || !budget2ReportsData) return;
       box.innerHTML = budget2SelectedYears().map(y => budget2CompanyTypeMonthReportBlockForYear(y)).join('');
+      // Các khối vừa vẽ lại chưa có trạng thái ẩn/hiện — áp lại tab đang chọn.
+      switchSubTab('budgetMulti', activeSubTab('budgetMulti'));
     }
 
     // --- Chi tiết theo Loại báo cáo đã chọn (thay thế hẳn 3 tab Đề
@@ -12696,12 +12757,8 @@ function isPerpetualSoftware(softwareId) {
       budget2ReportTablePage = 1;
       document.getElementById('budget2ReportModeSingle').classList.toggle('hidden', mode !== 'single');
       document.getElementById('budget2ReportModeCompare').classList.toggle('hidden', mode !== 'compare');
-      document.getElementById('btnBudget2ReportModeSingle').classList.toggle('border-teal-600', mode === 'single');
-      document.getElementById('btnBudget2ReportModeSingle').classList.toggle('text-teal-700', mode === 'single');
-      document.getElementById('btnBudget2ReportModeSingle').classList.toggle('border-transparent', mode !== 'single');
-      document.getElementById('btnBudget2ReportModeCompare').classList.toggle('border-teal-600', mode === 'compare');
-      document.getElementById('btnBudget2ReportModeCompare').classList.toggle('text-teal-700', mode === 'compare');
-      document.getElementById('btnBudget2ReportModeCompare').classList.toggle('border-transparent', mode !== 'compare');
+      document.getElementById('btnBudget2ReportModeSingle').classList.toggle('active', mode === 'single');
+      document.getElementById('btnBudget2ReportModeCompare').classList.toggle('active', mode === 'compare');
       renderBudget2ReportTable();
     }
     function onBudget2ReportFilterChange() {
@@ -12963,7 +13020,7 @@ function isPerpetualSoftware(softwareId) {
       renderCtrCatalogList('ctrCounterpartyList', ContractDB.counterparties, 'counterparties');
       renderCtrCatalogList('ctrIssuerList', ContractDB.issuers, 'issuers');
       const canManage = canManageContractCatalog();
-      document.getElementById('ctrCatalogAddBox').classList.toggle('hidden', !canManage);
+      document.querySelectorAll('.ctrCatalogAddBox').forEach(el => el.classList.toggle('hidden', !canManage));
       // "Tải file mẫu"/"Xuất file" chỉ đọc, ai xem được tab Danh mục cũng dùng
       // được — riêng "Nhập file" (ghi dữ liệu) ẩn giống hệt box "+ Thêm" ở
       // trên nếu không có quyền quản lý danh mục.
